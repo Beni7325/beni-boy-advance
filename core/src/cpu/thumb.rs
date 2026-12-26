@@ -12,12 +12,12 @@ impl Arm7Tdmi {
     pub const THUMB_DISPATCH: [fn(&mut Self, u16) -> PcUpdate; SIZE_THUMB_DISPATCH] = fill_dispatch!(
         size: SIZE_THUMB_DISPATCH,
         default: Arm7Tdmi::thumb_noop,
-        "00011....." => Arm7Tdmi::thumb_add_sub,                // ADD, SUB
-        "000......." => Arm7Tdmi::thumb_lsl_lsr_asr,            // LSL, LSR, ASR
-        "001......." => Arm7Tdmi::thumb_mov_cmp_add_sub_imm,    // MOV, CMP, ADD, SUB immediate
+        "00011....." => Arm7Tdmi::thumb_add_subtract,           // ADD, SUB
+        "000......." => Arm7Tdmi::thumb_move_shifted_register,  // LSL, LSR, ASR
+        "001......." => Arm7Tdmi::thumb_immediate_operations,   // MOV, CMP, ADD, SUB immediate
         "010000...." => Arm7Tdmi::thumb_alu_operations,         // ALU operations
-        "01000111.." => Arm7Tdmi::thumb_bx,                     // BX
-        "010001...." => Arm7Tdmi::thumb_add_cmp_mov_high_regs,  // ADD, CMP, MOV (high registers)
+        "01000111.." => Arm7Tdmi::thumb_branch_exchange,        // BX
+        "010001...." => Arm7Tdmi::thumb_hi_register_operations, // ADD, CMP, MOV (high registers)
         "01001....." => Arm7Tdmi::thumb_noop,                   // LDR           (PC-relative)
         "0101.01..." => Arm7Tdmi::thumb_noop,                   // LDRH, STRH    (register offset)
         "0101.11..." => Arm7Tdmi::thumb_noop,                   // LDRSH, LDRSB  (register offset)
@@ -32,8 +32,9 @@ impl Arm7Tdmi {
         "1011.10..." => Arm7Tdmi::thumb_noop,                   // PUSH, POP
         "1100......" => Arm7Tdmi::thumb_noop,                   // LDM, STM
         "11011111.." => Arm7Tdmi::thumb_noop,                   // SWI
-        "11011110.." => Arm7Tdmi::thumb_undefined_bcc,          // Undefined instructions in Bcc range
-        "1101......" => Arm7Tdmi::thumb_bcc,                    // Bcc (conditional branching)
+        "11011110.." => Arm7Tdmi::thumb_undefined_cond_branch,  // Undefined instructions in Bcc range
+        "1101......" => Arm7Tdmi::thumb_cond_branch,            // Bcc
+        "11100....." => Arm7Tdmi::thumb_uncond_branch,          // B
     );
 
     fn thumb_noop(&mut self, instr: u16) -> PcUpdate {
@@ -42,7 +43,7 @@ impl Arm7Tdmi {
         PcUpdate::Advance
     }
 
-    fn thumb_add_sub(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_add_subtract(&mut self, instr: u16) -> PcUpdate {
         let use_immediate = thumb_bits::<10, 1>(instr) != 0;
         let subtract = thumb_bits::<9, 1>(instr) != 0;
         let rs_idx = thumb_bits::<5, 3>(instr);
@@ -71,7 +72,7 @@ impl Arm7Tdmi {
         PcUpdate::Advance
     }
 
-    fn thumb_lsl_lsr_asr(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_move_shifted_register(&mut self, instr: u16) -> PcUpdate {
         let shift_operation = thumb_bits::<12, 2>(instr).into();
         let shift = thumb_bits::<10, 5>(instr) as u8;
         let rs_idx = thumb_bits::<5, 3>(instr);
@@ -97,7 +98,7 @@ impl Arm7Tdmi {
         PcUpdate::Advance
     }
 
-    fn thumb_mov_cmp_add_sub_imm(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_immediate_operations(&mut self, instr: u16) -> PcUpdate {
         let op = thumb_bits::<12, 2>(instr).into();
         let rd_idx = thumb_bits::<10, 3>(instr);
         let imm = thumb_bits::<7, 8>(instr);
@@ -177,7 +178,7 @@ impl Arm7Tdmi {
         PcUpdate::Advance
     }
 
-    fn thumb_bx(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_branch_exchange(&mut self, instr: u16) -> PcUpdate {
         let h2 = thumb_bits::<6, 1>(instr);
         let rs_hs_idx = thumb_bits::<5, 3>(instr);
 
@@ -193,7 +194,7 @@ impl Arm7Tdmi {
         PcUpdate::Branched
     }
 
-    fn thumb_add_cmp_mov_high_regs(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_hi_register_operations(&mut self, instr: u16) -> PcUpdate {
         let hi_reg_op: HiRegOp = thumb_bits::<9, 2>(instr).into();
         let h1 = thumb_bits::<7, 1>(instr);
         let h2 = thumb_bits::<6, 1>(instr);
@@ -265,8 +266,8 @@ impl Arm7Tdmi {
         PcUpdate::Advance
     }
 
-    fn thumb_undefined_bcc(&mut self, instr: u16) -> PcUpdate {
-        let offset = (thumb_bits::<7, 8>(instr) as i8 as i32) << 1;
+    fn thumb_undefined_cond_branch(&mut self, instr: u16) -> PcUpdate {
+        let offset = thumb_signed_bits::<7, 8>(instr) << 1;
 
         self.registers.offset_pc(offset);
         self.reload_pipeline();
@@ -274,9 +275,9 @@ impl Arm7Tdmi {
         PcUpdate::Branched
     }
 
-    fn thumb_bcc(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_cond_branch(&mut self, instr: u16) -> PcUpdate {
         let cond: Cond = thumb_bits::<11,4>(instr).into();
-        let offset = (thumb_bits::<7, 8>(instr) as i8 as i32) << 1;
+        let offset = thumb_signed_bits::<7, 8>(instr) << 1;
 
         let branch = match cond {
             Cond::Eq =>  self.registers.get_zero_flag(),
@@ -303,5 +304,14 @@ impl Arm7Tdmi {
         }
 
         PcUpdate::Advance
+    }
+
+    fn thumb_uncond_branch(&mut self, instr: u16) -> PcUpdate {
+        let offset = thumb_signed_bits::<10, 11>(instr) << 1;
+
+        self.registers.offset_pc(offset);
+        self.reload_pipeline();
+
+        PcUpdate::Branched
     }
 }

@@ -16,6 +16,11 @@ pub const fn thumb_bits<const HIGH: u32, const N: u32>(instr: u16) -> u32 {
     extract_bits::<HIGH, N>(instr as u32)
 }
 
+pub const fn thumb_signed_bits<const HIGH: u32, const N: u32>(instr: u16) -> i32 {
+    // Shift the fields sign bit up to bit 31, then shift back arithmetically to sign extend
+    ((thumb_bits::<HIGH, N>(instr) << (32 - N)) as i32) >> (32 - N)
+}
+
 pub const fn match_opcode_pattern(opcode: u32, pattern: &str) -> bool {
 
     let mut mask = 0;

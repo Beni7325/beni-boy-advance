@@ -154,17 +154,17 @@ fn run_thumb_fixture_test_no_mul_carry<const HIGH: u32, const N: u32>(fixture_pa
 }
 
 #[test]
-fn test_thumb_add_sub() {
+fn test_thumb_add_subtract() {
     run_thumb_fixture_test("tests/single-step-tests/thumb_add_sub.json");
 }
 
 #[test]
-fn test_thumb_lsl_lsr_asr() {
+fn test_thumb_move_shifted_register() {
     run_thumb_fixture_test("tests/single-step-tests/thumb_lsl_lsr_asr.json");
 }
 
 #[test]
-fn test_thumb_mov_cmp_add_sub_imm() {
+fn test_thumb_immediate_operations() {
     run_thumb_fixture_test("tests/single-step-tests/thumb_mov_cmp_add_sub.json");
 }
 
@@ -174,12 +174,12 @@ fn test_thumb_alu_operations() {
 }
 
 #[test]
-fn test_thumb_bx() {
+fn test_thumb_branch_exchange() {
     run_thumb_fixture_test("tests/single-step-tests/thumb_bx.json");
 }
 
 #[test]
-fn test_thumb_add_cmp_mov_high_regs() {
+fn test_thumb_hi_register_operations() {
     run_thumb_fixture_test("tests/single-step-tests/thumb_add_cmp_mov_hi.json");
 }
 
@@ -194,11 +194,16 @@ fn test_thumb_add_offset_sp() {
 }
 
 #[test]
-fn test_thumb_undefined_bcc() {
+fn test_thumb_undefined_cond_branch() {
     run_thumb_fixture_test("tests/single-step-tests/thumb_undefined_bcc.json");
 }
 
 #[test]
-fn test_thumb_bcc() {
+fn test_thumb_cond_branch() {
     run_thumb_fixture_test("tests/single-step-tests/thumb_bcc.json");
+}
+
+#[test]
+fn test_thumb_uncond_branch() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_b.json");
 }
