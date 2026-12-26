@@ -12,29 +12,31 @@ impl Arm7Tdmi {
     pub const THUMB_DISPATCH: [fn(&mut Self, u16) -> PcUpdate; SIZE_THUMB_DISPATCH] = fill_dispatch!(
         size: SIZE_THUMB_DISPATCH,
         default: Arm7Tdmi::thumb_noop,
-        "00011....." => Arm7Tdmi::thumb_add_subtract,           // ADD, SUB
-        "000......." => Arm7Tdmi::thumb_move_shifted_register,  // LSL, LSR, ASR
-        "001......." => Arm7Tdmi::thumb_immediate_operations,   // MOV, CMP, ADD, SUB immediate
-        "010000...." => Arm7Tdmi::thumb_alu_operations,         // ALU operations
-        "01000111.." => Arm7Tdmi::thumb_branch_exchange,        // BX
-        "010001...." => Arm7Tdmi::thumb_hi_register_operations, // ADD, CMP, MOV (high registers)
-        "01001....." => Arm7Tdmi::thumb_noop,                   // LDR           (PC-relative)
-        "0101.01..." => Arm7Tdmi::thumb_noop,                   // LDRH, STRH    (register offset)
-        "0101.11..." => Arm7Tdmi::thumb_noop,                   // LDRSH, LDRSB  (register offset)
-        "0101.00..." => Arm7Tdmi::thumb_noop,                   // LDR, STR      (register offset)
-        "0101.10..." => Arm7Tdmi::thumb_noop,                   // LDRB, STRB    (register offset)
-        "0110......" => Arm7Tdmi::thumb_noop,                   // LDR, STR      (immediate offset)
-        "0111......" => Arm7Tdmi::thumb_noop,                   // LDRB, STRB    (immediate offset)
-        "1000......" => Arm7Tdmi::thumb_noop,                   // LDRH, STRH    (immediate offset)
-        "1001......" => Arm7Tdmi::thumb_noop,                   // LDR, STR      (SP-relative)
-        "1010......" => Arm7Tdmi::thumb_load_address,           // ADD (SP or PC)
-        "10110000.." => Arm7Tdmi::thumb_add_offset_sp,          // ADD, SUB (SP)
-        "1011.10..." => Arm7Tdmi::thumb_noop,                   // PUSH, POP
-        "1100......" => Arm7Tdmi::thumb_noop,                   // LDM, STM
-        "11011111.." => Arm7Tdmi::thumb_noop,                   // SWI
-        "11011110.." => Arm7Tdmi::thumb_undefined_cond_branch,  // Undefined instructions in Bcc range
-        "1101......" => Arm7Tdmi::thumb_cond_branch,            // Bcc
-        "11100....." => Arm7Tdmi::thumb_uncond_branch,          // B
+        "00011....." => Arm7Tdmi::thumb_add_subtract,            // ADD, SUB
+        "000......." => Arm7Tdmi::thumb_move_shifted_register,   // LSL, LSR, ASR
+        "001......." => Arm7Tdmi::thumb_immediate_operations,    // MOV, CMP, ADD, SUB immediate
+        "010000...." => Arm7Tdmi::thumb_alu_operations,          // ALU operations
+        "01000111.." => Arm7Tdmi::thumb_branch_exchange,         // BX
+        "010001...." => Arm7Tdmi::thumb_hi_register_operations,  // ADD, CMP, MOV (high registers)
+        "01001....." => Arm7Tdmi::thumb_noop,                    // LDR           (PC-relative)
+        "0101.01..." => Arm7Tdmi::thumb_noop,                    // LDRH, STRH    (register offset)
+        "0101.11..." => Arm7Tdmi::thumb_noop,                    // LDRSH, LDRSB  (register offset)
+        "0101.00..." => Arm7Tdmi::thumb_noop,                    // LDR, STR      (register offset)
+        "0101.10..." => Arm7Tdmi::thumb_noop,                    // LDRB, STRB    (register offset)
+        "0110......" => Arm7Tdmi::thumb_noop,                    // LDR, STR      (immediate offset)
+        "0111......" => Arm7Tdmi::thumb_noop,                    // LDRB, STRB    (immediate offset)
+        "1000......" => Arm7Tdmi::thumb_noop,                    // LDRH, STRH    (immediate offset)
+        "1001......" => Arm7Tdmi::thumb_noop,                    // LDR, STR      (SP-relative)
+        "1010......" => Arm7Tdmi::thumb_load_address,            // ADD (SP or PC)
+        "10110000.." => Arm7Tdmi::thumb_add_offset_sp,           // ADD, SUB (SP)
+        "1011.10..." => Arm7Tdmi::thumb_noop,                    // PUSH, POP
+        "1100......" => Arm7Tdmi::thumb_noop,                    // LDM, STM
+        "11011111.." => Arm7Tdmi::thumb_noop,                    // SWI
+        "11011110.." => Arm7Tdmi::thumb_undefined_cond_branch,   // Undefined instructions in Bcc range
+        "1101......" => Arm7Tdmi::thumb_cond_branch,             // Bcc
+        "11100....." => Arm7Tdmi::thumb_uncond_branch,           // B
+        "11110....." => Arm7Tdmi::thumb_long_branch_link_prefix, // BL prefix
+        "11111....." => Arm7Tdmi::thumb_long_branch_link_suffix, // BL suffix
     );
 
     fn thumb_noop(&mut self, instr: u16) -> PcUpdate {
@@ -310,6 +312,28 @@ impl Arm7Tdmi {
         let offset = thumb_signed_bits::<10, 11>(instr) << 1;
 
         self.registers.offset_pc(offset);
+        self.reload_pipeline();
+
+        PcUpdate::Branched
+    }
+
+    fn thumb_long_branch_link_prefix(&mut self, instr: u16) -> PcUpdate {
+        let offset_high = thumb_signed_bits::<10, 11>(instr) << 12;
+
+        let pc = self.registers.read_register(Registers::PC_IDX);
+        self.registers.write_register(Registers::LR_IDX, pc.wrapping_add_signed(offset_high));
+
+        PcUpdate::Advance
+    }
+
+    fn thumb_long_branch_link_suffix(&mut self, instr: u16) -> PcUpdate {
+        let offset_low = thumb_bits::<10, 11>(instr) << 1;
+
+        let lr = self.registers.read_register(Registers::LR_IDX);
+        let pc = self.registers.read_register(Registers::PC_IDX);
+
+        self.registers.write_register(Registers::LR_IDX, pc.wrapping_sub(2) | LSB);
+        self.registers.write_register(Registers::PC_IDX, lr.wrapping_add(offset_low));
         self.reload_pipeline();
 
         PcUpdate::Branched

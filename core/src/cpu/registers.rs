@@ -139,8 +139,9 @@ pub struct Registers {
 
 impl Registers {
 
-    pub const PC_IDX: u32 = 15;
     pub const SP_IDX: u32 = 13;
+    pub const LR_IDX: u32 = 14;
+    pub const PC_IDX: u32 = 15;
 
     pub fn read_register(&self, reg: u32) -> u32 {
         self.gp_regs[(reg & 0xF) as usize]

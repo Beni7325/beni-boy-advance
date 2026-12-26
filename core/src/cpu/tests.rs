@@ -207,3 +207,13 @@ fn test_thumb_cond_branch() {
 fn test_thumb_uncond_branch() {
     run_thumb_fixture_test("tests/single-step-tests/thumb_b.json");
 }
+
+#[test]
+fn test_thumb_long_branch_link_prefix() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_bl_blx_prefix.json");
+}
+
+#[test]
+fn test_thumb_long_branch_link_suffix() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_bl_suffix.json");
+}
