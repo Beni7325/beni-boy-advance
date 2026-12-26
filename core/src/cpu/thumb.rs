@@ -190,10 +190,8 @@ impl Arm7Tdmi {
         if branch_addr & LSB == 0 {  // Switch to ARM mode
             self.registers.cpsr.t = IsaMode::Arm;
         }
-        self.registers.write_register(Registers::PC_IDX, branch_addr);
-        self.reload_pipeline();
 
-        PcUpdate::Branched
+        self.branch_to(branch_addr)
     }
 
     fn thumb_hi_register_operations(&mut self, instr: u16) -> PcUpdate {
@@ -224,13 +222,11 @@ impl Arm7Tdmi {
             }
         };
 
-        self.registers.write_register(dst_idx, result);
-
         if dst_idx == Registers::PC_IDX {
-            self.reload_pipeline();
-
-            return PcUpdate::Branched;
+            return self.branch_to(result);
         }
+
+        self.registers.write_register(dst_idx, result);
 
         PcUpdate::Advance
     }
@@ -271,10 +267,7 @@ impl Arm7Tdmi {
     fn thumb_undefined_cond_branch(&mut self, instr: u16) -> PcUpdate {
         let offset = thumb_signed_bits::<7, 8>(instr) << 1;
 
-        self.registers.offset_pc(offset);
-        self.reload_pipeline();
-
-        PcUpdate::Branched
+        self.branch_relative(offset)
     }
 
     fn thumb_cond_branch(&mut self, instr: u16) -> PcUpdate {
@@ -299,10 +292,7 @@ impl Arm7Tdmi {
         };
 
         if branch {
-            self.registers.offset_pc(offset);
-            self.reload_pipeline();
-
-            return PcUpdate::Branched
+            return self.branch_relative(offset);
         }
 
         PcUpdate::Advance
@@ -311,10 +301,7 @@ impl Arm7Tdmi {
     fn thumb_uncond_branch(&mut self, instr: u16) -> PcUpdate {
         let offset = thumb_signed_bits::<10, 11>(instr) << 1;
 
-        self.registers.offset_pc(offset);
-        self.reload_pipeline();
-
-        PcUpdate::Branched
+        self.branch_relative(offset)
     }
 
     fn thumb_long_branch_link_prefix(&mut self, instr: u16) -> PcUpdate {
@@ -333,9 +320,7 @@ impl Arm7Tdmi {
         let pc = self.registers.read_register(Registers::PC_IDX);
 
         self.registers.write_register(Registers::LR_IDX, pc.wrapping_sub(2) | LSB);
-        self.registers.write_register(Registers::PC_IDX, lr.wrapping_add(offset_low));
-        self.reload_pipeline();
 
-        PcUpdate::Branched
+        self.branch_to(lr.wrapping_add(offset_low))
     }
 }

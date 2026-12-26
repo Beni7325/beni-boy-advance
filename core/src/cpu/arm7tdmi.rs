@@ -1,6 +1,7 @@
 use crate::cpu::decode::thumb_bits;
 use crate::cpu::registers::{IsaMode, Registers};
 
+#[must_use]
 pub enum PcUpdate {
     Advance,  // Normal Instruction. Move PC to the next one
     Branched  // The handler wrote to PC and reloaded the pipeline
@@ -21,7 +22,7 @@ impl Arm7Tdmi {
         }
     }
 
-    pub fn reload_pipeline(&mut self) {
+    fn reload_pipeline(&mut self) {
         match self.registers.cpsr.t {
             IsaMode::Arm => {
                 // TODO read ARM instr from memory into decode
@@ -36,5 +37,18 @@ impl Arm7Tdmi {
                 self.registers.offset_pc(2);
             }
         }
+    }
+
+    pub fn branch_to(&mut self, address: u32) -> PcUpdate {
+        self.registers.write_register(Registers::PC_IDX, address);
+        self.reload_pipeline();
+
+        PcUpdate::Branched
+    }
+
+    pub fn branch_relative(&mut self, offset: i32) -> PcUpdate {
+        let pc = self.registers.read_register(Registers::PC_IDX);
+
+        self.branch_to(pc.wrapping_add_signed(offset))
     }
 }
