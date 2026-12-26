@@ -172,3 +172,13 @@ fn test_thumb_mov_cmp_add_sub_imm() {
 fn test_thumb_alu_operations() {
     run_thumb_fixture_test_no_mul_carry("tests/single-step-tests/thumb_data_proc.json", 9, 4, 0b1101);
 }
+
+#[test]
+fn test_thumb_bx() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_bx.json");
+}
+
+#[test]
+fn test_thumb_add_cmp_mov_high_regs() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_add_cmp_mov_hi.json");
+}

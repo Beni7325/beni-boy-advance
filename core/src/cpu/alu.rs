@@ -1,5 +1,5 @@
-const MSB: u32 = 1 << (u32::BITS - 1);
-const LSB: u32 = 1;
+pub const MSB: u32 = 1 << (u32::BITS - 1);
+pub const LSB: u32 = 1;
 
 #[derive(Clone, Copy)]
 pub enum ShiftOp {
@@ -22,20 +22,20 @@ impl From<u32> for ShiftOp {
 }
 
 #[derive(Clone, Copy)]
-pub enum MovCmpAddSubOp {
+pub enum ImmOp {
     Mov,
     Cmp,
     Add,
     Sub
 }
 
-impl From<u32> for MovCmpAddSubOp {
+impl From<u32> for ImmOp {
     fn from(op: u32) -> Self {
         match op {
-            0 => MovCmpAddSubOp::Mov,
-            1 => MovCmpAddSubOp::Cmp,
-            2 => MovCmpAddSubOp::Add,
-            3 => MovCmpAddSubOp::Sub,
+            0 => ImmOp::Mov,
+            1 => ImmOp::Cmp,
+            2 => ImmOp::Add,
+            3 => ImmOp::Sub,
             _ => unreachable!(),
         }
     }
@@ -68,6 +68,24 @@ impl From<u32> for AluOp {
              4 => AluOp::Asr,  5 => AluOp::Adc,  6 => AluOp::Sbc,  7 => AluOp::Ror,
              8 => AluOp::Tst,  9 => AluOp::Neg, 10 => AluOp::Cmp, 11 => AluOp::Cmn,
             12 => AluOp::Orr, 13 => AluOp::Mul, 14 => AluOp::Bic, 15 => AluOp::Mvn,
+            _ => unreachable!(),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum HiRegOp {
+    Add,
+    Cmp,
+    Mov
+}
+
+impl From<u32> for HiRegOp {
+    fn from(op: u32) -> Self {
+        match op {
+            0 => HiRegOp::Add,
+            1 => HiRegOp::Cmp,
+            2 => HiRegOp::Mov,
             _ => unreachable!(),
         }
     }

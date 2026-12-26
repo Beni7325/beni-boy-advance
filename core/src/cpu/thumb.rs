@@ -1,26 +1,32 @@
 use crate::cpu::Arm7Tdmi;
-use crate::cpu::alu::{self, ShiftOp, MovCmpAddSubOp, AluOp};
+use crate::cpu::arm7tdmi::PcUpdate;
+use crate::cpu::alu::{self, AluOp, HiRegOp, ImmOp, ShiftOp, LSB};
 use crate::cpu::decode::*;
+use crate::cpu::registers::{IsaMode, Registers};
 use crate::fill_dispatch;
 
 const SIZE_THUMB_DISPATCH: usize = 1 << 10; // We use 10 bits to decode thumb instructions 
 
 impl Arm7Tdmi {
 
-    pub const THUMB_DISPATCH: [fn(&mut Self, u16); SIZE_THUMB_DISPATCH] = fill_dispatch!(
+    pub const THUMB_DISPATCH: [fn(&mut Self, u16) -> PcUpdate; SIZE_THUMB_DISPATCH] = fill_dispatch!(
         size: SIZE_THUMB_DISPATCH,
         default: Arm7Tdmi::thumb_noop,
-        "00011....." => Arm7Tdmi::thumb_add_sub,              // ADD, SUB
-        "000......." => Arm7Tdmi::thumb_lsl_lsr_asr,          // LSL, LSR, ASR
-        "001......." => Arm7Tdmi::thumb_mov_cmp_add_sub_imm,  // MOV, CMP, ADD, SUB immediate
-        "010000...." => Arm7Tdmi::thumb_alu_operations,       // ALU operations
+        "00011....." => Arm7Tdmi::thumb_add_sub,                // ADD, SUB
+        "000......." => Arm7Tdmi::thumb_lsl_lsr_asr,            // LSL, LSR, ASR
+        "001......." => Arm7Tdmi::thumb_mov_cmp_add_sub_imm,    // MOV, CMP, ADD, SUB immediate
+        "010000...." => Arm7Tdmi::thumb_alu_operations,         // ALU operations
+        "01000111.." => Arm7Tdmi::thumb_bx,                     // BX
+        "010001...." => Arm7Tdmi::thumb_add_cmp_mov_high_regs,  // ADD, CMP, MOV (high registers)
     );
 
-    fn thumb_noop(&mut self, instr: u16) {
+    fn thumb_noop(&mut self, instr: u16) -> PcUpdate {
         println!("[NOOP]: Thumb instruction 0x{:04X} not implemented or illegal", instr);
+
+        PcUpdate::Advance
     }
 
-    fn thumb_add_sub(&mut self, instr: u16) {
+    fn thumb_add_sub(&mut self, instr: u16) -> PcUpdate {
         let instr = instr as u32;
         let use_immediate = extract_bits(instr, 10, 1) != 0;
         let subtract = extract_bits(instr,  9, 1) != 0;
@@ -46,13 +52,14 @@ impl Arm7Tdmi {
         self.registers.set_zero_flag(result == 0);
         self.registers.set_carry_flag(carry);
         self.registers.set_overflow_flag(overflow);
+
+        PcUpdate::Advance
     }
 
-    fn thumb_lsl_lsr_asr(&mut self, instr: u16) {
-
+    fn thumb_lsl_lsr_asr(&mut self, instr: u16) -> PcUpdate {
         let instr = instr as u32;
         let shift_operation = extract_bits(instr, 12, 2).into();
-        let shift  = extract_bits(instr, 10, 5) as u8;
+        let shift = extract_bits(instr, 10, 5) as u8;
         let rs_idx = extract_bits(instr, 5, 3);
         let rd_idx = extract_bits(instr, 2, 3);
 
@@ -72,24 +79,27 @@ impl Arm7Tdmi {
         }
         self.registers.set_negative_flag((result as i32).is_negative());
         self.registers.set_zero_flag(result == 0);
+
+        PcUpdate::Advance
     }
 
-    fn thumb_mov_cmp_add_sub_imm(&mut self, instr: u16) {
+    fn thumb_mov_cmp_add_sub_imm(&mut self, instr: u16) -> PcUpdate {
         let instr = instr as u32;
         let op = extract_bits(instr, 12, 2).into();
         let rd_idx = extract_bits(instr, 10, 3);
         let imm = extract_bits(instr, 7, 8);
+
         let rd = self.registers.read_register(rd_idx);
 
         let with_carry_overflow = |(r, c, v)| (r, Some((c, v)));
 
         let (result, carry_overflow): (u32, Option<(bool, bool)>) = match op {
-            MovCmpAddSubOp::Mov                       => (imm, None),
-            MovCmpAddSubOp::Cmp | MovCmpAddSubOp::Sub => with_carry_overflow(alu::sub(rd, imm)),
-            MovCmpAddSubOp::Add                       => with_carry_overflow(alu::add(rd, imm))
+            ImmOp::Mov              => (imm, None),
+            ImmOp::Cmp | ImmOp::Sub => with_carry_overflow(alu::sub(rd, imm)),
+            ImmOp::Add              => with_carry_overflow(alu::add(rd, imm))
         };
 
-        if !matches!(op, MovCmpAddSubOp::Cmp) {
+        if !matches!(op, ImmOp::Cmp) {
             self.registers.write_register(rd_idx, result);
         }
 
@@ -99,9 +109,11 @@ impl Arm7Tdmi {
             self.registers.set_carry_flag(carry);
             self.registers.set_overflow_flag(overflow);
         }
+
+        PcUpdate::Advance
     }
 
-    fn thumb_alu_operations(&mut self, instr: u16) {
+    fn thumb_alu_operations(&mut self, instr: u16) -> PcUpdate {
         let instr = instr as u32;
         let alu_op = extract_bits(instr, 9, 4).into();
         let rs_idx = extract_bits(instr, 5, 3);
@@ -149,5 +161,70 @@ impl Arm7Tdmi {
         }
         self.registers.set_negative_flag((result as i32).is_negative());
         self.registers.set_zero_flag(result == 0);
+
+        PcUpdate::Advance
+    }
+
+    fn thumb_bx(&mut self, instr: u16) -> PcUpdate {
+        let instr = instr as u32;
+        let h2 = extract_bits(instr, 6, 1);
+        let rs_hs_idx = extract_bits(instr, 5, 3);
+
+        let src_idx = h2 << 3 | rs_hs_idx;
+        let mut branch_addr = self.registers.read_register(src_idx);
+
+        if src_idx == 15 {
+            branch_addr &= !LSB;
+        }
+
+        self.registers.write_register(Registers::PC_IDX as u32, branch_addr & !LSB);
+
+        if branch_addr & LSB == 0 {  // Switch to ARM mode
+            self.registers.cpsr.t = IsaMode::Arm;
+        }
+        self.reload_pipeline();
+
+        PcUpdate::Branched
+    }
+
+    fn thumb_add_cmp_mov_high_regs(&mut self, instr: u16) -> PcUpdate {
+        let instr = instr as u32;
+        let hi_reg_op: HiRegOp = extract_bits(instr, 9, 2).into();
+        let h1 = extract_bits(instr, 7, 1);
+        let h2 = extract_bits(instr, 6, 1);
+        let rs_idx = extract_bits(instr, 5, 3);
+        let rd_idx = extract_bits(instr, 2, 3);
+
+        let src_idx = h2 << 3 | rs_idx;
+        let dst_idx = h1 << 3 | rd_idx;
+
+        let src = self.registers.read_register(src_idx);
+        let dst = self.registers.read_register(dst_idx);
+
+        let result = match hi_reg_op {
+            HiRegOp::Add => alu::add(dst, src).0,
+            HiRegOp::Mov => src,
+            HiRegOp::Cmp => {
+                let (result, carry, overflow) = alu::sub(dst, src);
+
+                self.registers.set_negative_flag((result as i32).is_negative());
+                self.registers.set_zero_flag(result == 0);
+                self.registers.set_carry_flag(carry);
+                self.registers.set_overflow_flag(overflow);
+
+                return PcUpdate::Advance;
+            }
+        };
+
+        if dst_idx == 15 {
+            self.registers.write_register(dst_idx, result & !LSB);
+            self.reload_pipeline();
+
+            return PcUpdate::Branched;
+        }
+
+        self.registers.write_register(dst_idx, result);
+
+        PcUpdate::Advance
     }
 }
