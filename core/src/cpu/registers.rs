@@ -150,7 +150,7 @@ impl Registers {
     }
 
     pub fn increase_pc(&mut self, incr: u32) {
-        self.gp_regs[Self::PC_IDX] += incr;
+        self.gp_regs[Self::PC_IDX] = self.gp_regs[Self::PC_IDX].wrapping_add(incr);
     }
 
     pub fn change_mode(&mut self, new_mode: OperationMode) {
