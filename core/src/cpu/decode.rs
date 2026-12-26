@@ -1,3 +1,6 @@
+pub const MSB: u32 = 1 << (u32::BITS - 1);
+pub const LSB: u32 = 1;
+
 pub const fn extract_bits(data: u32, high_bit: u8, n_bits: u8) -> u32 {
 
     let mask = (1 << n_bits) - 1;

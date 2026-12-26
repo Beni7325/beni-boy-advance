@@ -1,6 +1,6 @@
 use crate::cpu::Arm7Tdmi;
 use crate::cpu::arm7tdmi::PcUpdate;
-use crate::cpu::alu::{self, AluOp, HiRegOp, ImmOp, ShiftOp, LSB};
+use crate::cpu::alu::{self, AluOp, HiRegOp, ImmOp, ShiftOp};
 use crate::cpu::decode::*;
 use crate::cpu::registers::{IsaMode, Registers};
 use crate::fill_dispatch;
@@ -171,17 +171,12 @@ impl Arm7Tdmi {
         let rs_hs_idx = extract_bits(instr, 5, 3);
 
         let src_idx = h2 << 3 | rs_hs_idx;
-        let mut branch_addr = self.registers.read_register(src_idx);
-
-        if src_idx == 15 {
-            branch_addr &= !LSB;
-        }
-
-        self.registers.write_register(Registers::PC_IDX as u32, branch_addr & !LSB);
+        let branch_addr = self.registers.read_register(src_idx);
 
         if branch_addr & LSB == 0 {  // Switch to ARM mode
             self.registers.cpsr.t = IsaMode::Arm;
         }
+        self.registers.write_register(Registers::PC_IDX as u32, branch_addr);
         self.reload_pipeline();
 
         PcUpdate::Branched
@@ -216,14 +211,13 @@ impl Arm7Tdmi {
             }
         };
 
+        self.registers.write_register(dst_idx, result);
+
         if dst_idx == 15 {
-            self.registers.write_register(dst_idx, result & !LSB);
             self.reload_pipeline();
 
             return PcUpdate::Branched;
         }
-
-        self.registers.write_register(dst_idx, result);
 
         PcUpdate::Advance
     }

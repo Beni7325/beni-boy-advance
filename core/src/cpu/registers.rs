@@ -1,4 +1,4 @@
-use crate::cpu::decode::extract_bits;
+use crate::cpu::decode::{LSB, extract_bits};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -146,7 +146,11 @@ impl Registers {
     }
 
     pub fn write_register(&mut self, reg: u32, val: u32) {
-        self.gp_regs[(reg & 0xF) as usize] = val
+        if reg == Self::PC_IDX as u32 {
+            self.gp_regs[Self::PC_IDX] = val & !LSB
+        } else {
+            self.gp_regs[(reg & 0xF) as usize] = val
+        }
     }
 
     pub fn increase_pc(&mut self, incr: u32) {

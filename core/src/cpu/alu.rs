@@ -1,5 +1,4 @@
-pub const MSB: u32 = 1 << (u32::BITS - 1);
-pub const LSB: u32 = 1;
+use crate::cpu::decode::{LSB, MSB};
 
 #[derive(Clone, Copy)]
 pub enum ShiftOp {
