@@ -1,6 +1,6 @@
 use crate::cpu::Arm7Tdmi;
 use crate::cpu::arm7tdmi::PcUpdate;
-use crate::cpu::alu::{self, AluOp, HiRegOp, ImmOp, ShiftOp};
+use crate::cpu::alu::{self, AluOp, Cond, HiRegOp, ImmOp, ShiftOp};
 use crate::cpu::decode::*;
 use crate::cpu::registers::{IsaMode, Registers};
 use crate::fill_dispatch;
@@ -29,6 +29,11 @@ impl Arm7Tdmi {
         "1001......" => Arm7Tdmi::thumb_noop,                   // LDR, STR      (SP-relative)
         "1010......" => Arm7Tdmi::thumb_load_address,           // ADD (SP or PC)
         "10110000.." => Arm7Tdmi::thumb_add_offset_sp,          // ADD, SUB (SP)
+        "1011.10..." => Arm7Tdmi::thumb_noop,                   // PUSH, POP
+        "1100......" => Arm7Tdmi::thumb_noop,                   // LDM, STM
+        "11011111.." => Arm7Tdmi::thumb_noop,                   // SWI
+        "11011110.." => Arm7Tdmi::thumb_undefined_bcc,          // Undefined instructions in Bcc range
+        "1101......" => Arm7Tdmi::thumb_bcc,                    // Bcc (conditional branching)
     );
 
     fn thumb_noop(&mut self, instr: u16) -> PcUpdate {
@@ -256,6 +261,46 @@ impl Arm7Tdmi {
         };
 
         self.registers.write_register(Registers::SP_IDX, result);
+
+        PcUpdate::Advance
+    }
+
+    fn thumb_undefined_bcc(&mut self, instr: u16) -> PcUpdate {
+        let offset = (thumb_bits::<7, 8>(instr) as i8 as i32) << 1;
+
+        self.registers.offset_pc(offset);
+        self.reload_pipeline();
+
+        PcUpdate::Branched
+    }
+
+    fn thumb_bcc(&mut self, instr: u16) -> PcUpdate {
+        let cond: Cond = thumb_bits::<11,4>(instr).into();
+        let offset = (thumb_bits::<7, 8>(instr) as i8 as i32) << 1;
+
+        let branch = match cond {
+            Cond::Eq =>  self.registers.get_zero_flag(),
+            Cond::Ne => !self.registers.get_zero_flag(),
+            Cond::Cs =>  self.registers.get_carry_flag(),
+            Cond::Cc => !self.registers.get_carry_flag(),
+            Cond::Mi =>  self.registers.get_negative_flag(),
+            Cond::Pl => !self.registers.get_negative_flag(),
+            Cond::Vs =>  self.registers.get_overflow_flag(),
+            Cond::Vc => !self.registers.get_overflow_flag(),
+            Cond::Hi =>  self.registers.get_carry_flag() && !self.registers.get_zero_flag(),
+            Cond::Ls => !self.registers.get_carry_flag() ||  self.registers.get_zero_flag(),
+            Cond::Ge =>  self.registers.get_negative_flag() == self.registers.get_overflow_flag(),
+            Cond::Lt =>  self.registers.get_negative_flag() != self.registers.get_overflow_flag(),
+            Cond::Gt => !self.registers.get_zero_flag() && (self.registers.get_negative_flag() == self.registers.get_overflow_flag()),
+            Cond::Le =>  self.registers.get_zero_flag() || (self.registers.get_negative_flag() != self.registers.get_overflow_flag()),
+        };
+
+        if branch {
+            self.registers.offset_pc(offset);
+            self.reload_pipeline();
+
+            return PcUpdate::Branched
+        }
 
         PcUpdate::Advance
     }

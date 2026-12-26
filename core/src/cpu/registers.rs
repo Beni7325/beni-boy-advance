@@ -154,8 +154,8 @@ impl Registers {
         }
     }
 
-    pub fn increase_pc(&mut self, incr: u32) {
-        self.gp_regs[Self::PC_IDX as usize] = self.gp_regs[Self::PC_IDX as usize].wrapping_add(incr);
+    pub fn offset_pc(&mut self, offset: i32) {
+        self.gp_regs[Self::PC_IDX as usize] = self.gp_regs[Self::PC_IDX as usize].wrapping_add_signed(offset);
     }
 
     pub fn change_mode(&mut self, new_mode: OperationMode) {

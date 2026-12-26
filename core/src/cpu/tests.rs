@@ -192,3 +192,13 @@ fn test_thumb_load_address() {
 fn test_thumb_add_offset_sp() {
     run_thumb_fixture_test("tests/single-step-tests/thumb_add_sub_sp.json");
 }
+
+#[test]
+fn test_thumb_undefined_bcc() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_undefined_bcc.json");
+}
+
+#[test]
+fn test_thumb_bcc() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_bcc.json");
+}

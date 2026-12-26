@@ -16,7 +16,7 @@ impl Arm7Tdmi {
         // We only look at bits 15-6 to decode THUMB instructions
         let important_bits = thumb_bits::<15, 10>(opcode) as usize;
         match (Arm7Tdmi::THUMB_DISPATCH[important_bits & 0x3FF])(self, opcode) {
-            PcUpdate::Advance => self.registers.increase_pc(2),
+            PcUpdate::Advance => self.registers.offset_pc(2),
             PcUpdate::Branched => {}
         }
     }
@@ -25,15 +25,15 @@ impl Arm7Tdmi {
         match self.registers.cpsr.t {
             IsaMode::Arm => {
                 // TODO read ARM instr from memory into decode
-                self.registers.increase_pc(4);
+                self.registers.offset_pc(4);
                 // TODO read ARM instr from memory into fetch
-                self.registers.increase_pc(4);
+                self.registers.offset_pc(4);
             },
             IsaMode::Thumb => {
                 // TODO read THUMB instr from memory into decode
-                self.registers.increase_pc(2);
+                self.registers.offset_pc(2);
                 // TODO read THUMB instr from memory into fetch
-                self.registers.increase_pc(2);
+                self.registers.offset_pc(2);
             }
         }
     }
