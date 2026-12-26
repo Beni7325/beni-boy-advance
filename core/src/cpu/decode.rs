@@ -1,6 +1,8 @@
 pub const MSB: u32 = 1 << (u32::BITS - 1);
 pub const LSB: u32 = 1;
 
+pub const WORD_ALIGN_MASK: u32 = !0b11;
+
 pub const fn extract_bits<const HIGH: u32, const N: u32>(data: u32) -> u32 {
     const {
         assert!(HIGH < 32, "HIGH out of range");

@@ -139,22 +139,23 @@ pub struct Registers {
 
 impl Registers {
 
-    pub const PC_IDX: usize = 15;
+    pub const PC_IDX: u32 = 15;
+    pub const SP_IDX: u32 = 13;
 
     pub fn read_register(&self, reg: u32) -> u32 {
         self.gp_regs[(reg & 0xF) as usize]
     }
 
     pub fn write_register(&mut self, reg: u32, val: u32) {
-        if reg == Self::PC_IDX as u32 {
-            self.gp_regs[Self::PC_IDX] = val & !LSB
+        if reg == Self::PC_IDX {
+            self.gp_regs[Self::PC_IDX as usize] = val & !LSB
         } else {
             self.gp_regs[(reg & 0xF) as usize] = val
         }
     }
 
     pub fn increase_pc(&mut self, incr: u32) {
-        self.gp_regs[Self::PC_IDX] = self.gp_regs[Self::PC_IDX].wrapping_add(incr);
+        self.gp_regs[Self::PC_IDX as usize] = self.gp_regs[Self::PC_IDX as usize].wrapping_add(incr);
     }
 
     pub fn change_mode(&mut self, new_mode: OperationMode) {

@@ -18,6 +18,17 @@ impl Arm7Tdmi {
         "010000...." => Arm7Tdmi::thumb_alu_operations,         // ALU operations
         "01000111.." => Arm7Tdmi::thumb_bx,                     // BX
         "010001...." => Arm7Tdmi::thumb_add_cmp_mov_high_regs,  // ADD, CMP, MOV (high registers)
+        "01001....." => Arm7Tdmi::thumb_noop,                   // LDR           (PC-relative)
+        "0101.01..." => Arm7Tdmi::thumb_noop,                   // LDRH, STRH    (register offset)
+        "0101.11..." => Arm7Tdmi::thumb_noop,                   // LDRSH, LDRSB  (register offset)
+        "0101.00..." => Arm7Tdmi::thumb_noop,                   // LDR, STR      (register offset)
+        "0101.10..." => Arm7Tdmi::thumb_noop,                   // LDRB, STRB    (register offset)
+        "0110......" => Arm7Tdmi::thumb_noop,                   // LDR, STR      (immediate offset)
+        "0111......" => Arm7Tdmi::thumb_noop,                   // LDRB, STRB    (immediate offset)
+        "1000......" => Arm7Tdmi::thumb_noop,                   // LDRH, STRH    (immediate offset)
+        "1001......" => Arm7Tdmi::thumb_noop,                   // LDR, STR      (SP-relative)
+        "1010......" => Arm7Tdmi::thumb_load_address,           // ADD (SP or PC)
+        "10110000.." => Arm7Tdmi::thumb_add_offset_sp,          // ADD, SUB (SP)
     );
 
     fn thumb_noop(&mut self, instr: u16) -> PcUpdate {
@@ -171,7 +182,7 @@ impl Arm7Tdmi {
         if branch_addr & LSB == 0 {  // Switch to ARM mode
             self.registers.cpsr.t = IsaMode::Arm;
         }
-        self.registers.write_register(Registers::PC_IDX as u32, branch_addr);
+        self.registers.write_register(Registers::PC_IDX, branch_addr);
         self.reload_pipeline();
 
         PcUpdate::Branched
@@ -207,11 +218,44 @@ impl Arm7Tdmi {
 
         self.registers.write_register(dst_idx, result);
 
-        if dst_idx == 15 {
+        if dst_idx == Registers::PC_IDX {
             self.reload_pipeline();
 
             return PcUpdate::Branched;
         }
+
+        PcUpdate::Advance
+    }
+
+    fn thumb_load_address(&mut self, instr: u16) -> PcUpdate {
+        let use_sp = thumb_bits::<11, 1>(instr) != 0;
+        let rd_idx = thumb_bits::<10, 3>(instr);
+        let imm = thumb_bits::<7, 8>(instr) << 2;
+
+        let src: u32 = if use_sp {
+            self.registers.read_register(Registers::SP_IDX)
+        } else {
+            self.registers.read_register(Registers::PC_IDX) & WORD_ALIGN_MASK
+        };
+
+        self.registers.write_register(rd_idx, src.wrapping_add(imm));
+
+        PcUpdate::Advance
+    }
+
+    fn thumb_add_offset_sp(&mut self, instr: u16) -> PcUpdate {
+        let negative_offset = thumb_bits::<7, 1>(instr) != 0;
+        let offset = thumb_bits::<6, 7>(instr) << 2;
+
+        let sp = self.registers.read_register(Registers::SP_IDX);
+
+        let result = if negative_offset {
+            sp.wrapping_sub(offset)
+        } else {
+            sp.wrapping_add(offset)
+        };
+
+        self.registers.write_register(Registers::SP_IDX, result);
 
         PcUpdate::Advance
     }

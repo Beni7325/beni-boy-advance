@@ -182,3 +182,13 @@ fn test_thumb_bx() {
 fn test_thumb_add_cmp_mov_high_regs() {
     run_thumb_fixture_test("tests/single-step-tests/thumb_add_cmp_mov_hi.json");
 }
+
+#[test]
+fn test_thumb_load_address() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_add_sp_or_pc.json");
+}
+
+#[test]
+fn test_thumb_add_offset_sp() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_add_sub_sp.json");
+}
