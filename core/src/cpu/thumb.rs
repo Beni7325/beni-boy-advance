@@ -2,7 +2,7 @@ use crate::cpu::Arm7Tdmi;
 use crate::cpu::arm7tdmi::PcUpdate;
 use crate::cpu::alu::{self, AluOp, Cond, HiRegOp, ImmOp, ShiftOp};
 use crate::cpu::decode::*;
-use crate::cpu::registers::{IsaMode, Registers};
+use crate::cpu::registers::{IsaMode, OperationMode, Registers};
 use crate::fill_dispatch;
 
 const SIZE_THUMB_DISPATCH: usize = 1 << 10; // We use 10 bits to decode thumb instructions 
@@ -31,7 +31,7 @@ impl Arm7Tdmi {
         "10110000.." => Arm7Tdmi::thumb_add_offset_sp,           // ADD, SUB (SP)
         "1011.10..." => Arm7Tdmi::thumb_noop,                    // PUSH, POP
         "1100......" => Arm7Tdmi::thumb_noop,                    // LDM, STM
-        "11011111.." => Arm7Tdmi::thumb_noop,                    // SWI
+        "11011111.." => Arm7Tdmi::thumb_software_interrupt,      // SWI
         "11011110.." => Arm7Tdmi::thumb_undefined_cond_branch,   // Undefined instructions in Bcc range
         "1101......" => Arm7Tdmi::thumb_cond_branch,             // Bcc
         "11100....." => Arm7Tdmi::thumb_uncond_branch,           // B
@@ -262,6 +262,20 @@ impl Arm7Tdmi {
         self.registers.write_register(Registers::SP_IDX, result);
 
         PcUpdate::Advance
+    }
+
+    fn thumb_software_interrupt(&mut self, _instr: u16) -> PcUpdate {
+        let pc = self.registers.read_register(Registers::PC_IDX);
+        let cpsr = self.registers.cpsr;
+
+        self.registers.change_mode(OperationMode::Svc);
+        self.registers.spsr_svc = cpsr;
+        self.registers.cpsr.i = true;
+
+        self.registers.write_register(Registers::LR_IDX, pc.wrapping_sub(2));
+
+        self.registers.cpsr.t = IsaMode::Arm;
+        self.branch_to(0x8)
     }
 
     fn thumb_undefined_cond_branch(&mut self, instr: u16) -> PcUpdate {

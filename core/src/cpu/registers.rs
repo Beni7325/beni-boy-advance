@@ -170,14 +170,7 @@ impl Registers {
         self.save_banked_regs();
         self.load_banked_regs(new_mode);
 
-        match new_mode {
-            OperationMode::Svc => self.spsr_svc = self.cpsr,
-            OperationMode::Irq => self.spsr_irq = self.cpsr,
-            OperationMode::Fiq => self.spsr_fiq = self.cpsr,
-            OperationMode::Und => self.spsr_und = self.cpsr,
-            OperationMode::Abt => self.spsr_abt = self.cpsr,
-            _ => {}
-        }
+        self.cpsr.mode = new_mode;
     }
 
     pub fn save_banked_regs (&mut self) {

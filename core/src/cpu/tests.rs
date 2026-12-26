@@ -194,6 +194,11 @@ fn test_thumb_add_offset_sp() {
 }
 
 #[test]
+fn test_thumb_software_interrupt() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_swi.json");
+}
+
+#[test]
 fn test_thumb_undefined_cond_branch() {
     run_thumb_fixture_test("tests/single-step-tests/thumb_undefined_bcc.json");
 }
