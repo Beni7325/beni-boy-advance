@@ -66,14 +66,14 @@ pub struct Cpsr {
 impl From<u32> for Cpsr {
     fn from(value: u32) -> Self {
         Cpsr {
-            n: extract_bits(value, 31, 1) == 1,
-            z: extract_bits(value, 30, 1) == 1,
-            c: extract_bits(value, 29, 1) == 1,
-            v: extract_bits(value, 28, 1) == 1,
-            i: extract_bits(value, 7, 1) == 1,
-            f: extract_bits(value, 6, 1) == 1,
-            t: (extract_bits(value, 5, 1) == 1).into(),
-            mode: extract_bits(value, 4, 5).into()
+            n: extract_bits::<31, 1>(value) == 1,
+            z: extract_bits::<30, 1>(value) == 1,
+            c: extract_bits::<29, 1>(value) == 1,
+            v: extract_bits::<28, 1>(value) == 1,
+            i: extract_bits::<7, 1>(value) == 1,
+            f: extract_bits::<6, 1>(value) == 1,
+            t: (extract_bits::<5, 1>(value) == 1).into(),
+            mode: extract_bits::<4, 5>(value).into()
         }
     }
 }

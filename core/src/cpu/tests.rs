@@ -128,7 +128,7 @@ fn run_thumb_fixture_test(fixture_path: &str) {
     }
 }
 
-fn run_thumb_fixture_test_no_mul_carry(fixture_path: &str, high_bit: u8, n_bits: u8, mul_opcode: u8) {
+fn run_thumb_fixture_test_no_mul_carry<const HIGH: u32, const N: u32>(fixture_path: &str, mul_opcode: u32) {
 
     let mut cpu = Arm7Tdmi::default();
 
@@ -138,7 +138,7 @@ fn run_thumb_fixture_test_no_mul_carry(fixture_path: &str, high_bit: u8, n_bits:
         cpu.execute_thumb(fixture.opcode as u16);
         cpu.registers.save_banked_regs();
 
-        if extract_bits(fixture.opcode, high_bit, n_bits) == mul_opcode as u32 {
+        if extract_bits::<HIGH, N>(fixture.opcode) == mul_opcode {
             // Sets the 29th bit of the expected cpsr (carry) to the one of the initial state
             // This is done as the carry flag after a mul is undefined per the spec and for now we just dont change it
             let bit_29_mask = 1 << 29;
@@ -170,7 +170,7 @@ fn test_thumb_mov_cmp_add_sub_imm() {
 
 #[test]
 fn test_thumb_alu_operations() {
-    run_thumb_fixture_test_no_mul_carry("tests/single-step-tests/thumb_data_proc.json", 9, 4, 0b1101);
+    run_thumb_fixture_test_no_mul_carry::<9, 4>("tests/single-step-tests/thumb_data_proc.json", 0b1101);
 }
 
 #[test]

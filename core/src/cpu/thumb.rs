@@ -27,14 +27,13 @@ impl Arm7Tdmi {
     }
 
     fn thumb_add_sub(&mut self, instr: u16) -> PcUpdate {
-        let instr = instr as u32;
-        let use_immediate = extract_bits(instr, 10, 1) != 0;
-        let subtract = extract_bits(instr,  9, 1) != 0;
-        let rs_idx = extract_bits(instr,  5, 3);
-        let rd_idx = extract_bits(instr,  2, 3);
+        let use_immediate = thumb_bits::<10, 1>(instr) != 0;
+        let subtract = thumb_bits::<9, 1>(instr) != 0;
+        let rs_idx = thumb_bits::<5, 3>(instr);
+        let rd_idx = thumb_bits::<2, 3>(instr);
 
         let operand = {
-            let raw = extract_bits(instr, 8, 3);
+            let raw = thumb_bits::<8, 3>(instr);
             if use_immediate { raw } else { self.registers.read_register(raw) }
         };
 
@@ -57,11 +56,10 @@ impl Arm7Tdmi {
     }
 
     fn thumb_lsl_lsr_asr(&mut self, instr: u16) -> PcUpdate {
-        let instr = instr as u32;
-        let shift_operation = extract_bits(instr, 12, 2).into();
-        let shift = extract_bits(instr, 10, 5) as u8;
-        let rs_idx = extract_bits(instr, 5, 3);
-        let rd_idx = extract_bits(instr, 2, 3);
+        let shift_operation = thumb_bits::<12, 2>(instr).into();
+        let shift = thumb_bits::<10, 5>(instr) as u8;
+        let rs_idx = thumb_bits::<5, 3>(instr);
+        let rd_idx = thumb_bits::<2, 3>(instr);
 
         let rs = self.registers.read_register(rs_idx);
 
@@ -84,10 +82,9 @@ impl Arm7Tdmi {
     }
 
     fn thumb_mov_cmp_add_sub_imm(&mut self, instr: u16) -> PcUpdate {
-        let instr = instr as u32;
-        let op = extract_bits(instr, 12, 2).into();
-        let rd_idx = extract_bits(instr, 10, 3);
-        let imm = extract_bits(instr, 7, 8);
+        let op = thumb_bits::<12, 2>(instr).into();
+        let rd_idx = thumb_bits::<10, 3>(instr);
+        let imm = thumb_bits::<7, 8>(instr);
 
         let rd = self.registers.read_register(rd_idx);
 
@@ -114,10 +111,9 @@ impl Arm7Tdmi {
     }
 
     fn thumb_alu_operations(&mut self, instr: u16) -> PcUpdate {
-        let instr = instr as u32;
-        let alu_op = extract_bits(instr, 9, 4).into();
-        let rs_idx = extract_bits(instr, 5, 3);
-        let rd_idx = extract_bits(instr, 2, 3);
+        let alu_op = thumb_bits::<9, 4>(instr).into();
+        let rs_idx = thumb_bits::<5, 3>(instr);
+        let rd_idx = thumb_bits::<2, 3>(instr);
 
         let rs = self.registers.read_register(rs_idx);
         let rd = self.registers.read_register(rd_idx);
@@ -166,9 +162,8 @@ impl Arm7Tdmi {
     }
 
     fn thumb_bx(&mut self, instr: u16) -> PcUpdate {
-        let instr = instr as u32;
-        let h2 = extract_bits(instr, 6, 1);
-        let rs_hs_idx = extract_bits(instr, 5, 3);
+        let h2 = thumb_bits::<6, 1>(instr);
+        let rs_hs_idx = thumb_bits::<5, 3>(instr);
 
         let src_idx = h2 << 3 | rs_hs_idx;
         let branch_addr = self.registers.read_register(src_idx);
@@ -183,12 +178,11 @@ impl Arm7Tdmi {
     }
 
     fn thumb_add_cmp_mov_high_regs(&mut self, instr: u16) -> PcUpdate {
-        let instr = instr as u32;
-        let hi_reg_op: HiRegOp = extract_bits(instr, 9, 2).into();
-        let h1 = extract_bits(instr, 7, 1);
-        let h2 = extract_bits(instr, 6, 1);
-        let rs_idx = extract_bits(instr, 5, 3);
-        let rd_idx = extract_bits(instr, 2, 3);
+        let hi_reg_op: HiRegOp = thumb_bits::<9, 2>(instr).into();
+        let h1 = thumb_bits::<7, 1>(instr);
+        let h2 = thumb_bits::<6, 1>(instr);
+        let rs_idx = thumb_bits::<5, 3>(instr);
+        let rd_idx = thumb_bits::<2, 3>(instr);
 
         let src_idx = h2 << 3 | rs_idx;
         let dst_idx = h1 << 3 | rd_idx;

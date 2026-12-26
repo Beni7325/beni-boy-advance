@@ -1,12 +1,17 @@
 pub const MSB: u32 = 1 << (u32::BITS - 1);
 pub const LSB: u32 = 1;
 
-pub const fn extract_bits(data: u32, high_bit: u8, n_bits: u8) -> u32 {
+pub const fn extract_bits<const HIGH: u32, const N: u32>(data: u32) -> u32 {
+    const {
+        assert!(HIGH < 32, "HIGH out of range");
+        assert!(N >= 1 && N <= HIGH + 1, "N out of range");
+    }
+    (data >> (HIGH + 1 - N)) & (u32::MAX >> (32 - N))
+}
 
-    let mask = (1 << n_bits) - 1;
-    let shift_left = high_bit + 1 - n_bits;
-
-    (data >> shift_left) & mask
+pub const fn thumb_bits<const HIGH: u32, const N: u32>(instr: u16) -> u32 {
+    const { assert!(HIGH < 16, "HIGH out of range for THUMB") }
+    extract_bits::<HIGH, N>(instr as u32)
 }
 
 pub const fn match_opcode_pattern(opcode: u32, pattern: &str) -> bool {
