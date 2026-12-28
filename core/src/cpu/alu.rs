@@ -120,6 +120,22 @@ impl From<u32> for Cond {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum TransferOp {
+    Store,
+    Load
+}
+
+impl From<u32> for TransferOp {
+    fn from(op: u32) -> Self {
+        match op {
+            0 => TransferOp::Store,
+            1 => TransferOp::Load,
+            _ => unreachable!(),
+        }
+    }
+}
+
 pub fn lsl(operand: u32, shift: u8) -> (u32, Option<bool>) {
     match shift {
         0      => (operand, None),

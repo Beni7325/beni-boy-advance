@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 
-use crate::bus::{Bus, BusAccessKind, BusAccessSize, HALFWORD_ALIGN_MASK, WORD_ALIGN_MASK};
+use crate::bus::{Bus, BusAccessKind, BusAccessSize};
 use super::fixture::Transaction;
 
 pub struct MockBus {
@@ -47,32 +47,15 @@ impl MockBus {
 
 impl Bus for MockBus {
     fn read_word(&self, addr: u32, kind: BusAccessKind) -> u32 {
-        let data = self.read(addr, BusAccessSize::Word, kind);
-        if kind == BusAccessKind::DataRead {
-            // If address is unaligned the read data is rotated so that the addressed byte occupies bits 0 to 7
-            return data.rotate_right(8 * (addr & !WORD_ALIGN_MASK));
-        }
-
-        data
+        self.read(addr, BusAccessSize::Word, kind)
     }
 
     fn read_halfword(&self, addr: u32, kind: BusAccessKind) -> u16 {
-        let data = self.read(addr, BusAccessSize::Halfword, kind) as u16;
-        if kind == BusAccessKind::DataRead {
-            // If address is unaligned the read data is rotated so that the addressed byte occupies bits 0 to 7
-            return data.rotate_right(8 * (addr & !HALFWORD_ALIGN_MASK));
-        }
-
-        data
+        self.read(addr, BusAccessSize::Halfword, kind) as u16
     }
 
     fn read_byte(&self, addr: u32, kind: BusAccessKind) -> u8 {
-        let data = self.read(addr, BusAccessSize::Byte, kind) as u8;
-        if kind == BusAccessKind::DataRead {
-            return data;
-        }
-
-        data
+        self.read(addr, BusAccessSize::Byte, kind) as u8
     }
 
     fn write_word(&mut self, addr: u32, data: u32) {
@@ -81,6 +64,17 @@ impl Bus for MockBus {
             size: BusAccessSize::Word,
             addr,
             data
+        };
+
+        self.bus_transactions.get_mut().push(txn);
+    }
+
+    fn write_halfword(&mut self, addr: u32, data: u16) {
+        let txn = Transaction {
+            kind: BusAccessKind::Write,
+            size: BusAccessSize::Halfword,
+            addr,
+            data: data as u32
         };
 
         self.bus_transactions.get_mut().push(txn);

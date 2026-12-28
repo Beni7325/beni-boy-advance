@@ -56,6 +56,11 @@ fn test_thumb_load_store_byte_imm_offset() {
 }
 
 #[test]
+fn test_thumb_load_store_halfword_imm_offset() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_ldrh_strh_imm_offset.json");
+}
+
+#[test]
 fn test_thumb_sp_relative_load_store() {
     run_thumb_fixture_test("tests/single-step-tests/thumb_ldr_str_sp_rel.json");
 }

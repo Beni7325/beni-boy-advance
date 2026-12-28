@@ -1,4 +1,5 @@
-use crate::bus::{Bus, BusAccessKind, BusAccessSize, WORD_ALIGN_MASK};
+use crate::bus::{Bus, BusAccessKind, BusAccessSize, HALFWORD_ALIGN_MASK, WORD_ALIGN_MASK};
+use crate::cpu::alu::TransferOp;
 use crate::cpu::decode::thumb_bits;
 use crate::cpu::registers::{IsaMode, Registers};
 use crate::cpu::thumb::ThumbDispatch;
@@ -85,5 +86,44 @@ impl Arm7Tdmi {
         let pc = self.registers.read_register(Registers::PC_IDX);
 
         self.branch_to(pc.wrapping_add_signed(offset), bus)
+    }
+
+    pub fn load_word<B: Bus>(&self, addr: u32, bus: &B) -> u32 {
+        let word = bus.read_word(addr, BusAccessKind::DataRead);
+
+        // An unaligned read is rotated so that the addressed byte ends up in bits 7-0
+        word.rotate_right(8 * (addr & !WORD_ALIGN_MASK))
+    }
+
+    pub fn load_halfword<B: Bus>(&self, addr: u32, bus: &B) -> u32 {
+        let halfword = bus.read_halfword(addr, BusAccessKind::DataRead) as u32;
+
+        // An unaligned halfword read is rotated in 32 bits. The addressed byte ends up in bits 7-0 and the other byte in bits 31-24
+        halfword.rotate_right(8 * (addr & !HALFWORD_ALIGN_MASK))
+    }
+
+    pub fn load_byte<B: Bus>(&self, addr: u32, bus: &B) -> u32 {
+        bus.read_byte(addr, BusAccessKind::DataRead) as u32
+    }
+
+    pub fn load_store<B: Bus>(&mut self, addr: u32, bus: &mut B, reg: u32, op: TransferOp, width: BusAccessSize) {
+        match op {
+            TransferOp::Load => {
+                let value = match width {
+                    BusAccessSize::Byte => self.load_byte(addr, bus),
+                    BusAccessSize::Halfword => self.load_halfword(addr, bus),
+                    BusAccessSize::Word => self.load_word(addr, bus),
+                };
+                self.registers.write_register(reg, value);
+            }
+            TransferOp::Store => {
+                let value = self.registers.read_register(reg);
+                match width {
+                    BusAccessSize::Byte => bus.write_byte(addr, value as u8),
+                    BusAccessSize::Halfword => bus.write_halfword(addr, value as u16),
+                    BusAccessSize::Word => bus.write_word(addr, value),
+                };
+            }
+        }
     }
 }
