@@ -36,6 +36,26 @@ fn test_thumb_pc_relative_load() {
 }
 
 #[test]
+fn test_thumb_load_store_reg_offset() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_ldr_str_reg_offset.json");
+}
+
+#[test]
+fn test_thumb_load_store_byte_reg_offset() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_ldrsb_strb_reg_offset.json");
+}
+
+#[test]
+fn test_thumb_load_store_imm_offset() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_ldr_str_imm_offset.json");
+}
+
+#[test]
+fn test_thumb_load_store_byte_imm_offset() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_ldrb_strb_imm_offset.json");
+}
+
+#[test]
 fn test_thumb_sp_relative_load_store() {
     run_thumb_fixture_test("tests/single-step-tests/thumb_ldr_str_sp_rel.json");
 }

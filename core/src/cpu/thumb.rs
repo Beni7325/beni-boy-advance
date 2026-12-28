@@ -25,10 +25,10 @@ impl<B: Bus> ThumbDispatch<B> {
         "01001....." => Arm7Tdmi::thumb_pc_relative_load,        // LDR           (PC-relative)
         "0101.01..." => Arm7Tdmi::thumb_noop,                    // LDRH, STRH    (register offset)
         "0101.11..." => Arm7Tdmi::thumb_noop,                    // LDRSH, LDRSB  (register offset)
-        "0101.00..." => Arm7Tdmi::thumb_noop,                    // LDR, STR      (register offset)
-        "0101.10..." => Arm7Tdmi::thumb_noop,                    // LDRB, STRB    (register offset)
-        "0110......" => Arm7Tdmi::thumb_noop,                    // LDR, STR      (immediate offset)
-        "0111......" => Arm7Tdmi::thumb_noop,                    // LDRB, STRB    (immediate offset)
+        "0101.00..." => Arm7Tdmi::thumb_load_store_reg_offset,   // LDR, STR      (register offset)
+        "0101.10..." => Arm7Tdmi::thumb_load_store_reg_offset,   // LDRB, STRB    (register offset)
+        "0110......" => Arm7Tdmi::thumb_load_store_imm_offset,   // LDR, STR      (immediate offset)
+        "0111......" => Arm7Tdmi::thumb_load_store_imm_offset,   // LDRB, STRB    (immediate offset)
         "1000......" => Arm7Tdmi::thumb_noop,                    // LDRH, STRH    (immediate offset)
         "1001......" => Arm7Tdmi::thumb_sp_relative_load_store,  // LDR, STR      (SP-relative)
         "1010......" => Arm7Tdmi::thumb_load_address,            // ADD (SP or PC)
@@ -247,6 +247,64 @@ impl Arm7Tdmi {
         let word = bus.read_word(pc.wrapping_add(imm), BusAccessKind::DataRead);
         self.registers.write_register(rd_idx, word);
 
+        PcUpdate::Advance
+    }
+
+    fn thumb_load_store_reg_offset<B: Bus>(&mut self, instr: u16, bus: &mut B) -> PcUpdate {
+        let load = thumb_bits::<11, 1>(instr) != 0;
+        let byte_transfer = thumb_bits::<10, 1>(instr) != 0;
+        let ro_idx = thumb_bits::<8, 3>(instr);
+        let rb_idx = thumb_bits::<5, 3>(instr);
+        let rd_idx = thumb_bits::<2, 3>(instr);
+
+        let ro = self.registers.read_register(ro_idx);
+        let rb = self.registers.read_register(rb_idx);
+        let addr = rb.wrapping_add(ro);
+
+        if load {
+            let word = match byte_transfer {
+                true  => bus.read_byte(addr, BusAccessKind::DataRead) as u32,
+                false => bus.read_word(addr, BusAccessKind::DataRead),
+            };
+            self.registers.write_register(rd_idx, word);
+        } else {  // Store
+            let rd = self.registers.read_register(rd_idx);
+            match byte_transfer {
+                true  => bus.write_byte(addr, rd as u8),
+                false => bus.write_word(addr, rd),
+            };
+        }
+        
+        PcUpdate::Advance
+    }
+
+    fn thumb_load_store_imm_offset<B: Bus>(&mut self, instr: u16, bus: &mut B) -> PcUpdate {
+        let byte_transfer = thumb_bits::<12, 1>(instr) != 0;
+        let load = thumb_bits::<11, 1>(instr) != 0;
+        let mut imm = thumb_bits::<10, 5>(instr);
+        let rb_idx: u32 = thumb_bits::<5, 3>(instr);
+        let rd_idx = thumb_bits::<2, 3>(instr);
+
+        let rb = self.registers.read_register(rb_idx);
+        if !byte_transfer {
+            imm <<= 2;
+        }
+        let addr = rb.wrapping_add(imm);
+
+        if load {
+            let word = match byte_transfer {
+                true  => bus.read_byte(addr, BusAccessKind::DataRead) as u32,
+                false => bus.read_word(addr, BusAccessKind::DataRead),
+            };
+            self.registers.write_register(rd_idx, word);
+        } else {  // Store
+            let rd = self.registers.read_register(rd_idx);
+            match byte_transfer {
+                true  => bus.write_byte(addr, rd as u8),
+                false => bus.write_word(addr, rd),
+            };
+        }
+        
         PcUpdate::Advance
     }
 

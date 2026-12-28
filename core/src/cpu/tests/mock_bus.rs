@@ -66,12 +66,32 @@ impl Bus for MockBus {
         data
     }
 
+    fn read_byte(&self, addr: u32, kind: BusAccessKind) -> u8 {
+        let data = self.read(addr, BusAccessSize::Byte, kind) as u8;
+        if kind == BusAccessKind::DataRead {
+            return data;
+        }
+
+        data
+    }
+
     fn write_word(&mut self, addr: u32, data: u32) {
         let txn = Transaction {
             kind: BusAccessKind::Write,
             size: BusAccessSize::Word,
             addr,
             data
+        };
+
+        self.bus_transactions.get_mut().push(txn);
+    }
+
+    fn write_byte(&mut self, addr: u32, data: u8) {
+        let txn = Transaction {
+            kind: BusAccessKind::Write,
+            size: BusAccessSize::Byte,
+            addr,
+            data: data as u32
         };
 
         self.bus_transactions.get_mut().push(txn);
