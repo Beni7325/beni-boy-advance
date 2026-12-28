@@ -1,3 +1,6 @@
+pub const WORD_ALIGN_MASK: u32 = !0b11;
+pub const HALFWORD_ALIGN_MASK: u32 = !0b01;
+
 #[cfg_attr(test, derive(serde_repr::Deserialize_repr))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -18,5 +21,6 @@ pub enum BusAccessSize {
 
 pub trait Bus {
     fn read_word(&self, addr: u32, kind: BusAccessKind) -> u32;
+    fn read_halfword(&self, addr: u32, kind: BusAccessKind) -> u16;
     fn write_word(&mut self, addr: u32, data: u32);
 }

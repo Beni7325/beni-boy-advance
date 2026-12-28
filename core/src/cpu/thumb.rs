@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use crate::bus::{Bus, BusAccessKind};
+use crate::bus::{Bus, BusAccessKind, WORD_ALIGN_MASK};
 use crate::cpu::Arm7Tdmi;
 use crate::cpu::arm7tdmi::PcUpdate;
 use crate::cpu::alu::{self, AluOp, Cond, HiRegOp, ImmOp, ShiftOp};
@@ -187,7 +187,7 @@ impl Arm7Tdmi {
         PcUpdate::Advance
     }
 
-    fn thumb_branch_exchange<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
+    fn thumb_branch_exchange<B: Bus>(&mut self, instr: u16, bus: &mut B) -> PcUpdate {
         let h2 = thumb_bits::<6, 1>(instr);
         let rs_hs_idx = thumb_bits::<5, 3>(instr);
 
@@ -198,10 +198,10 @@ impl Arm7Tdmi {
             self.registers.cpsr.t = IsaMode::Arm;
         }
 
-        self.branch_to(branch_addr)
+        self.branch_to(branch_addr, bus)
     }
 
-    fn thumb_hi_register_operations<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
+    fn thumb_hi_register_operations<B: Bus>(&mut self, instr: u16, bus: &mut B) -> PcUpdate {
         let hi_reg_op: HiRegOp = thumb_bits::<9, 2>(instr).into();
         let h1 = thumb_bits::<7, 1>(instr);
         let h2 = thumb_bits::<6, 1>(instr);
@@ -230,7 +230,7 @@ impl Arm7Tdmi {
         };
 
         if dst_idx == Registers::PC_IDX {
-            return self.branch_to(result);
+            return self.branch_to(result, bus);
         }
 
         self.registers.write_register(dst_idx, result);
@@ -302,7 +302,7 @@ impl Arm7Tdmi {
         PcUpdate::Advance
     }
 
-    fn thumb_software_interrupt<B: Bus>(&mut self, _instr: u16, _bus: &mut B) -> PcUpdate {
+    fn thumb_software_interrupt<B: Bus>(&mut self, _instr: u16, bus: &mut B) -> PcUpdate {
         let pc = self.registers.read_register(Registers::PC_IDX);
         let cpsr = self.registers.cpsr;
 
@@ -313,16 +313,16 @@ impl Arm7Tdmi {
         self.registers.write_register(Registers::LR_IDX, pc.wrapping_sub(2));
 
         self.registers.cpsr.t = IsaMode::Arm;
-        self.branch_to(0x8)
+        self.branch_to(0x8, bus)
     }
 
-    fn thumb_undefined_cond_branch<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
+    fn thumb_undefined_cond_branch<B: Bus>(&mut self, instr: u16, bus: &mut B) -> PcUpdate {
         let offset = thumb_signed_bits::<7, 8>(instr) << 1;
 
-        self.branch_relative(offset)
+        self.branch_relative(offset, bus)
     }
 
-    fn thumb_cond_branch<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
+    fn thumb_cond_branch<B: Bus>(&mut self, instr: u16, bus: &mut B) -> PcUpdate {
         let cond: Cond = thumb_bits::<11,4>(instr).into();
         let offset = thumb_signed_bits::<7, 8>(instr) << 1;
 
@@ -344,16 +344,16 @@ impl Arm7Tdmi {
         };
 
         if branch {
-            return self.branch_relative(offset);
+            return self.branch_relative(offset, bus);
         }
 
         PcUpdate::Advance
     }
 
-    fn thumb_uncond_branch<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
+    fn thumb_uncond_branch<B: Bus>(&mut self, instr: u16, bus: &mut B) -> PcUpdate {
         let offset = thumb_signed_bits::<10, 11>(instr) << 1;
 
-        self.branch_relative(offset)
+        self.branch_relative(offset, bus)
     }
 
     fn thumb_long_branch_link_prefix<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
@@ -365,7 +365,7 @@ impl Arm7Tdmi {
         PcUpdate::Advance
     }
 
-    fn thumb_long_branch_link_suffix<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
+    fn thumb_long_branch_link_suffix<B: Bus>(&mut self, instr: u16, bus: &mut B) -> PcUpdate {
         let offset_low = thumb_bits::<10, 11>(instr) << 1;
 
         let lr = self.registers.read_register(Registers::LR_IDX);
@@ -373,6 +373,6 @@ impl Arm7Tdmi {
 
         self.registers.write_register(Registers::LR_IDX, pc.wrapping_sub(2) | LSB);
 
-        self.branch_to(lr.wrapping_add(offset_low))
+        self.branch_to(lr.wrapping_add(offset_low), bus)
     }
 }

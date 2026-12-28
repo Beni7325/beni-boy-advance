@@ -3,7 +3,9 @@ use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use crate::bus::{BusAccessKind, BusAccessSize};
-use crate::cpu::registers::Registers;
+use crate::cpu::Arm7Tdmi;
+use crate::cpu::arm7tdmi::{Instruction, InstructionPipeline};
+use crate::cpu::registers::{IsaMode, Registers};
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct CpuState {
@@ -15,6 +17,38 @@ pub struct CpuState {
     #[serde(rename = "R_und")] pub r_und: [u32; 2],
     #[serde(rename = "CPSR")]  pub cpsr:  u32,
     #[serde(rename = "SPSR")]  pub spsr:  [u32; 5],
+    pub pipeline: [u32; 2], // [decode, fetch]
+}
+
+impl CpuState {
+    // The fixtures fill the initial fetch with a 32 bit value even in THUMB state
+    pub fn truncate_thumb_pipeline(&mut self) {
+        self.pipeline = self.pipeline.map(|opcode| opcode & 0xFFFF);
+    }
+}
+
+impl From<CpuState> for Arm7Tdmi {
+    fn from(state: CpuState) -> Self {
+        let [decode, fetch] = state.pipeline;
+        let registers = Registers::from(state);
+        let to_instruction = |opcode: u32| match registers.cpsr.t {
+            IsaMode::Arm   => Instruction::Arm(opcode),
+            IsaMode::Thumb => Instruction::Thumb(opcode as u16)
+        };
+        let pipeline = InstructionPipeline { fetch: to_instruction(fetch), decode: to_instruction(decode) };
+
+        Arm7Tdmi { registers, pipeline }
+    }
+}
+
+impl From<Instruction> for u32 {
+    fn from(instruction: Instruction) -> Self {
+        match instruction {
+            Instruction::Nop           => 0,
+            Instruction::Arm(opcode)   => opcode,
+            Instruction::Thumb(opcode) => opcode.into()
+        }
+    }
 }
 
 impl From<CpuState> for Registers {
@@ -49,8 +83,10 @@ impl From<CpuState> for Registers {
     }
 }
 
-impl From<Registers> for CpuState {
-    fn from(regs: Registers) -> Self {
+impl From<Arm7Tdmi> for CpuState {
+    fn from(cpu: Arm7Tdmi) -> Self {
+        let Arm7Tdmi { registers: regs, pipeline } = cpu;
+
         let mut r = [0u32; 16];
         r[0..8].copy_from_slice(&regs.gp_regs[0..8]);
         r[8..13].copy_from_slice(&regs.r8_r12_usr[0..5]);
@@ -76,6 +112,7 @@ impl From<Registers> for CpuState {
                  regs.spsr_irq.into(),
                  regs.spsr_und.into()
              ],
+            pipeline: [pipeline.decode.into(), pipeline.fetch.into()],
         }
     }
 }
