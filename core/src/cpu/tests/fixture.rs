@@ -2,6 +2,7 @@ use serde::Deserialize;
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use crate::bus::{BusAccessKind, BusAccessSize};
 use crate::cpu::registers::Registers;
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
@@ -79,14 +80,14 @@ impl From<Registers> for CpuState {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, PartialEq)]
 pub struct Transaction {
-    pub kind:   u8,
-    pub size:   u8,
+    pub kind:   BusAccessKind,
+    pub size:   BusAccessSize,
     pub addr:   u32,
     pub data:   u32,
-    pub cycle:  u32,
-    pub access: u8,
+//    pub cycle:  u32,
+//    pub access: u8,
 }
 
 #[derive(Debug, Deserialize)]

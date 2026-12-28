@@ -1,3 +1,6 @@
+use std::marker::PhantomData;
+
+use crate::bus::{Bus, BusAccessKind};
 use crate::cpu::Arm7Tdmi;
 use crate::cpu::arm7tdmi::PcUpdate;
 use crate::cpu::alu::{self, AluOp, Cond, HiRegOp, ImmOp, ShiftOp};
@@ -7,9 +10,10 @@ use crate::fill_dispatch;
 
 const SIZE_THUMB_DISPATCH: usize = 1 << 10; // We use 10 bits to decode thumb instructions 
 
-impl Arm7Tdmi {
+pub struct ThumbDispatch<B>(PhantomData<B>);
 
-    pub const THUMB_DISPATCH: [fn(&mut Self, u16) -> PcUpdate; SIZE_THUMB_DISPATCH] = fill_dispatch!(
+impl<B: Bus> ThumbDispatch<B> {
+    pub const TABLE: [fn(&mut Arm7Tdmi, u16, &mut B) -> PcUpdate; SIZE_THUMB_DISPATCH] = fill_dispatch!(
         size: SIZE_THUMB_DISPATCH,
         default: Arm7Tdmi::thumb_noop,
         "00011....." => Arm7Tdmi::thumb_add_subtract,            // ADD, SUB
@@ -18,7 +22,7 @@ impl Arm7Tdmi {
         "010000...." => Arm7Tdmi::thumb_alu_operations,          // ALU operations
         "01000111.." => Arm7Tdmi::thumb_branch_exchange,         // BX
         "010001...." => Arm7Tdmi::thumb_hi_register_operations,  // ADD, CMP, MOV (high registers)
-        "01001....." => Arm7Tdmi::thumb_noop,                    // LDR           (PC-relative)
+        "01001....." => Arm7Tdmi::thumb_pc_relative_load,        // LDR           (PC-relative)
         "0101.01..." => Arm7Tdmi::thumb_noop,                    // LDRH, STRH    (register offset)
         "0101.11..." => Arm7Tdmi::thumb_noop,                    // LDRSH, LDRSB  (register offset)
         "0101.00..." => Arm7Tdmi::thumb_noop,                    // LDR, STR      (register offset)
@@ -26,7 +30,7 @@ impl Arm7Tdmi {
         "0110......" => Arm7Tdmi::thumb_noop,                    // LDR, STR      (immediate offset)
         "0111......" => Arm7Tdmi::thumb_noop,                    // LDRB, STRB    (immediate offset)
         "1000......" => Arm7Tdmi::thumb_noop,                    // LDRH, STRH    (immediate offset)
-        "1001......" => Arm7Tdmi::thumb_noop,                    // LDR, STR      (SP-relative)
+        "1001......" => Arm7Tdmi::thumb_sp_relative_load_store,  // LDR, STR      (SP-relative)
         "1010......" => Arm7Tdmi::thumb_load_address,            // ADD (SP or PC)
         "10110000.." => Arm7Tdmi::thumb_add_offset_sp,           // ADD, SUB (SP)
         "1011.10..." => Arm7Tdmi::thumb_noop,                    // PUSH, POP
@@ -38,14 +42,17 @@ impl Arm7Tdmi {
         "11110....." => Arm7Tdmi::thumb_long_branch_link_prefix, // BL prefix
         "11111....." => Arm7Tdmi::thumb_long_branch_link_suffix, // BL suffix
     );
+}
 
-    fn thumb_noop(&mut self, instr: u16) -> PcUpdate {
+impl Arm7Tdmi {
+
+    fn thumb_noop<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
         println!("[NOOP]: Thumb instruction 0x{:04X} not implemented or illegal", instr);
 
         PcUpdate::Advance
     }
 
-    fn thumb_add_subtract(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_add_subtract<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
         let use_immediate = thumb_bits::<10, 1>(instr) != 0;
         let subtract = thumb_bits::<9, 1>(instr) != 0;
         let rs_idx = thumb_bits::<5, 3>(instr);
@@ -74,7 +81,7 @@ impl Arm7Tdmi {
         PcUpdate::Advance
     }
 
-    fn thumb_move_shifted_register(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_move_shifted_register<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
         let shift_operation = thumb_bits::<12, 2>(instr).into();
         let shift = thumb_bits::<10, 5>(instr) as u8;
         let rs_idx = thumb_bits::<5, 3>(instr);
@@ -100,7 +107,7 @@ impl Arm7Tdmi {
         PcUpdate::Advance
     }
 
-    fn thumb_immediate_operations(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_immediate_operations<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
         let op = thumb_bits::<12, 2>(instr).into();
         let rd_idx = thumb_bits::<10, 3>(instr);
         let imm = thumb_bits::<7, 8>(instr);
@@ -129,7 +136,7 @@ impl Arm7Tdmi {
         PcUpdate::Advance
     }
 
-    fn thumb_alu_operations(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_alu_operations<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
         let alu_op = thumb_bits::<9, 4>(instr).into();
         let rs_idx = thumb_bits::<5, 3>(instr);
         let rd_idx = thumb_bits::<2, 3>(instr);
@@ -180,7 +187,7 @@ impl Arm7Tdmi {
         PcUpdate::Advance
     }
 
-    fn thumb_branch_exchange(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_branch_exchange<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
         let h2 = thumb_bits::<6, 1>(instr);
         let rs_hs_idx = thumb_bits::<5, 3>(instr);
 
@@ -194,7 +201,7 @@ impl Arm7Tdmi {
         self.branch_to(branch_addr)
     }
 
-    fn thumb_hi_register_operations(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_hi_register_operations<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
         let hi_reg_op: HiRegOp = thumb_bits::<9, 2>(instr).into();
         let h1 = thumb_bits::<7, 1>(instr);
         let h2 = thumb_bits::<6, 1>(instr);
@@ -231,7 +238,38 @@ impl Arm7Tdmi {
         PcUpdate::Advance
     }
 
-    fn thumb_load_address(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_pc_relative_load<B: Bus>(&mut self, instr: u16, bus: &mut B) -> PcUpdate {
+        let rd_idx = thumb_bits::<10, 3>(instr);
+        let imm = thumb_bits::<7, 8>(instr) << 2;
+
+        let pc = self.registers.read_register(Registers::PC_IDX) & WORD_ALIGN_MASK;
+
+        let word = bus.read_word(pc.wrapping_add(imm), BusAccessKind::DataRead);
+        self.registers.write_register(rd_idx, word);
+
+        PcUpdate::Advance
+    }
+
+    fn thumb_sp_relative_load_store<B: Bus>(&mut self, instr: u16, bus: &mut B) -> PcUpdate {
+        let load = thumb_bits::<11, 1>(instr) != 0;
+        let rd_idx = thumb_bits::<10, 3>(instr);
+        let imm = thumb_bits::<7, 8>(instr) << 2;
+
+        let sp = self.registers.read_register(Registers::SP_IDX);
+        let addr = sp.wrapping_add(imm);
+
+        if load {
+            let word = bus.read_word(addr, BusAccessKind::DataRead);
+            self.registers.write_register(rd_idx, word);
+        } else {  // Store
+            let rd = self.registers.read_register(rd_idx);
+            bus.write_word(addr, rd);
+        }
+
+        PcUpdate::Advance
+    }
+
+    fn thumb_load_address<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
         let use_sp = thumb_bits::<11, 1>(instr) != 0;
         let rd_idx = thumb_bits::<10, 3>(instr);
         let imm = thumb_bits::<7, 8>(instr) << 2;
@@ -247,7 +285,7 @@ impl Arm7Tdmi {
         PcUpdate::Advance
     }
 
-    fn thumb_add_offset_sp(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_add_offset_sp<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
         let negative_offset = thumb_bits::<7, 1>(instr) != 0;
         let offset = thumb_bits::<6, 7>(instr) << 2;
 
@@ -264,7 +302,7 @@ impl Arm7Tdmi {
         PcUpdate::Advance
     }
 
-    fn thumb_software_interrupt(&mut self, _instr: u16) -> PcUpdate {
+    fn thumb_software_interrupt<B: Bus>(&mut self, _instr: u16, _bus: &mut B) -> PcUpdate {
         let pc = self.registers.read_register(Registers::PC_IDX);
         let cpsr = self.registers.cpsr;
 
@@ -278,13 +316,13 @@ impl Arm7Tdmi {
         self.branch_to(0x8)
     }
 
-    fn thumb_undefined_cond_branch(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_undefined_cond_branch<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
         let offset = thumb_signed_bits::<7, 8>(instr) << 1;
 
         self.branch_relative(offset)
     }
 
-    fn thumb_cond_branch(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_cond_branch<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
         let cond: Cond = thumb_bits::<11,4>(instr).into();
         let offset = thumb_signed_bits::<7, 8>(instr) << 1;
 
@@ -312,13 +350,13 @@ impl Arm7Tdmi {
         PcUpdate::Advance
     }
 
-    fn thumb_uncond_branch(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_uncond_branch<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
         let offset = thumb_signed_bits::<10, 11>(instr) << 1;
 
         self.branch_relative(offset)
     }
 
-    fn thumb_long_branch_link_prefix(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_long_branch_link_prefix<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
         let offset_high = thumb_signed_bits::<10, 11>(instr) << 12;
 
         let pc = self.registers.read_register(Registers::PC_IDX);
@@ -327,7 +365,7 @@ impl Arm7Tdmi {
         PcUpdate::Advance
     }
 
-    fn thumb_long_branch_link_suffix(&mut self, instr: u16) -> PcUpdate {
+    fn thumb_long_branch_link_suffix<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
         let offset_low = thumb_bits::<10, 11>(instr) << 1;
 
         let lr = self.registers.read_register(Registers::LR_IDX);

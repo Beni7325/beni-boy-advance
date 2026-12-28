@@ -31,6 +31,16 @@ fn test_thumb_hi_register_operations() {
 }
 
 #[test]
+fn test_thumb_pc_relative_load() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_ldr_pc_rel.json");
+}
+
+#[test]
+fn test_thumb_sp_relative_load_store() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_ldr_str_sp_rel.json");
+}
+
+#[test]
 fn test_thumb_load_address() {
     run_thumb_fixture_test("tests/single-step-tests/thumb_add_sp_or_pc.json");
 }

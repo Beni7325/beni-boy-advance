@@ -55,7 +55,7 @@ pub const fn match_opcode_pattern(opcode: u32, pattern: &str) -> bool {
 #[macro_export]
 macro_rules! fill_dispatch {
     (size: $size:expr, default: $default:expr, $($pattern:expr => $func:expr),* $(,)?) => {{
-        let mut table = [$default as fn(&mut Arm7Tdmi, _) -> _; $size];
+        let mut table = [$default as fn(&mut Arm7Tdmi, _, &mut _) -> _; $size];
         let mut i = 0u32;
         while i < $size as u32 {
             $(

@@ -1,5 +1,7 @@
+use crate::bus::Bus;
 use crate::cpu::decode::thumb_bits;
 use crate::cpu::registers::{IsaMode, Registers};
+use crate::cpu::thumb::ThumbDispatch;
 
 #[must_use]
 pub enum PcUpdate {
@@ -13,10 +15,10 @@ pub struct Arm7Tdmi {
 }
 
 impl Arm7Tdmi {
-    pub fn execute_thumb(&mut self, opcode: u16) {
+    pub fn execute_thumb<B: Bus>(&mut self, opcode: u16, bus: &mut B) {
         // We only look at bits 15-6 to decode THUMB instructions
         let important_bits = thumb_bits::<15, 10>(opcode) as usize;
-        match (Arm7Tdmi::THUMB_DISPATCH[important_bits & 0x3FF])(self, opcode) {
+        match (ThumbDispatch::<B>::TABLE[important_bits & 0x3FF])(self, opcode, bus) {
             PcUpdate::Advance => self.registers.offset_pc(2),
             PcUpdate::Branched => {}
         }
