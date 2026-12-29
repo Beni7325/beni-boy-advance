@@ -88,8 +88,13 @@ impl Arm7Tdmi {
         self.branch_to(pc.wrapping_add_signed(offset), bus)
     }
 
+    // Block loads (POP, LDM) do not rotate the word even if the address is unaligned
+    pub fn load_word_raw<B: Bus>(&self, addr: u32, bus: &B) -> u32 {
+        bus.read_word(addr, BusAccessKind::DataRead)
+    }
+
     pub fn load_word<B: Bus>(&self, addr: u32, bus: &B) -> u32 {
-        let word = bus.read_word(addr, BusAccessKind::DataRead);
+        let word = self.load_word_raw(addr, bus);
 
         // An unaligned read is rotated so that the addressed byte ends up in bits 7-0
         word.rotate_right(8 * (addr & !WORD_ALIGN_MASK))

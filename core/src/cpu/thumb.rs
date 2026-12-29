@@ -33,7 +33,8 @@ impl<B: Bus> ThumbDispatch<B> {
         "1001......" => Arm7Tdmi::thumb_sp_relative_load_store,         // LDR, STR      (SP-relative)
         "1010......" => Arm7Tdmi::thumb_load_address,                   // ADD (SP or PC)
         "10110000.." => Arm7Tdmi::thumb_add_offset_sp,                  // ADD, SUB (SP)
-        "1011.10..." => Arm7Tdmi::thumb_noop,                           // PUSH, POP
+        "1011010..." => Arm7Tdmi::thumb_push_registers,                 // PUSH
+        "1011110..." => Arm7Tdmi::thumb_pop_registers,                  // POP
         "1100......" => Arm7Tdmi::thumb_noop,                           // LDM, STM
         "11011111.." => Arm7Tdmi::thumb_software_interrupt,             // SWI
         "11011110.." => Arm7Tdmi::thumb_undefined_cond_branch,          // Undefined instructions in Bcc range
@@ -390,6 +391,62 @@ impl Arm7Tdmi {
         };
 
         self.registers.write_register(Registers::SP_IDX, result);
+
+        PcUpdate::Advance
+    }
+
+    fn thumb_push_registers<B: Bus>(&mut self, instr: u16, bus: &mut B) -> PcUpdate {
+        let store_lr = thumb_bits::<8, 1>(instr);
+        let rlist = store_lr << Registers::LR_IDX | thumb_bits::<7, 8>(instr);
+
+        let sp = self.registers.read_register(Registers::SP_IDX);
+
+        // Special case: If rlist is empty, sp reserves space for 16 regs but only writes pc
+        let n_regs = if rlist == 0 { 16 } else { rlist.count_ones() };
+        let mut addr = sp.wrapping_sub(4 * n_regs);
+        self.registers.write_register(Registers::SP_IDX, addr);
+
+        for reg in 0..8 {
+            if rlist & (LSB << reg) != 0 {
+                let value = self.registers.read_register(reg);
+                bus.write_word(addr, value);
+                addr = addr.wrapping_add(4);
+            }
+        }
+        if rlist == 0 {
+            let pc = self.registers.read_register(Registers::PC_IDX);
+            bus.write_word(addr, pc.wrapping_add(2));
+        } else if store_lr != 0 {
+            let lr = self.registers.read_register(Registers::LR_IDX);
+            bus.write_word(addr, lr);
+        }
+
+        PcUpdate::Advance
+    }
+
+    fn thumb_pop_registers<B: Bus>(&mut self, instr: u16, bus: &mut B) -> PcUpdate {
+        let load_pc = thumb_bits::<8, 1>(instr);
+        let rlist = load_pc << Registers::PC_IDX | thumb_bits::<7, 8>(instr);
+
+        let sp = self.registers.read_register(Registers::SP_IDX);
+
+        // Special case: If rlist is empty, sp releases the space ofr 16 regs but only loads pc
+        let n_regs = if rlist == 0 { 16 } else { rlist.count_ones() };
+        let mut addr = sp;
+        self.registers.write_register(Registers::SP_IDX, sp.wrapping_add(4 * n_regs));
+
+        for reg in 0..8 {
+            if rlist & (LSB << reg) != 0 {
+                let value = self.load_word_raw(addr, bus);
+                self.registers.write_register(reg, value);
+                addr = addr.wrapping_add(4);
+            }
+        }
+        if load_pc != 0 || rlist == 0 {
+            let new_pc = self.load_word_raw(addr, bus);
+
+            return self.branch_to(new_pc, bus);
+        }
 
         PcUpdate::Advance
     }

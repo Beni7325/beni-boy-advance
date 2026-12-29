@@ -51,3 +51,10 @@ fn run_thumb_fixture_test_no_mul_carry<const HIGH: u32, const N: u32>(fixture_pa
         }
     });
 }
+
+fn run_thumb_fixture_test_aligned_pc(fixture_path: &str) {
+    run_thumb_fixture_test_with(fixture_path, |fixture| {
+        // The fixtures can keep bit 0 of PC, but in THUMB state this bit is always zero
+        fixture.final_state.r[15] &= !1;
+    });
+}

@@ -1,4 +1,4 @@
-use super::{run_thumb_fixture_test, run_thumb_fixture_test_no_mul_carry};
+use super::{run_thumb_fixture_test, run_thumb_fixture_test_aligned_pc, run_thumb_fixture_test_no_mul_carry};
 
 #[test]
 fn test_thumb_add_subtract() {
@@ -83,6 +83,11 @@ fn test_thumb_load_address() {
 #[test]
 fn test_thumb_add_offset_sp() {
     run_thumb_fixture_test("tests/single-step-tests/thumb_add_sub_sp.json");
+}
+
+#[test]
+fn test_thumb_push_pop_registers() {
+    run_thumb_fixture_test_aligned_pc("tests/single-step-tests/thumb_push_pop.json");
 }
 
 #[test]
