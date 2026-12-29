@@ -23,8 +23,8 @@ impl<B: Bus> ThumbDispatch<B> {
         "01000111.." => Arm7Tdmi::thumb_branch_exchange,                // BX
         "010001...." => Arm7Tdmi::thumb_hi_register_operations,         // ADD, CMP, MOV (high registers)
         "01001....." => Arm7Tdmi::thumb_pc_relative_load,               // LDR           (PC-relative)
-        "0101.01..." => Arm7Tdmi::thumb_noop,                           // LDRH, STRH    (register offset)
-        "0101.11..." => Arm7Tdmi::thumb_noop,                           // LDRSH, LDRSB  (register offset)
+        "0101.01..." => Arm7Tdmi::thumb_load_store_halfword_reg_offset, // LDRH, STRH    (register offset)
+        "0101.11..." => Arm7Tdmi::thumb_load_sign_extended_reg_offset,  // LDRSH, LDRSB  (register offset)
         "0101.00..." => Arm7Tdmi::thumb_load_store_reg_offset,          // LDR, STR      (register offset)
         "0101.10..." => Arm7Tdmi::thumb_load_store_reg_offset,          // LDRB, STRB    (register offset)
         "0110......" => Arm7Tdmi::thumb_load_store_imm_offset,          // LDR, STR      (immediate offset)
@@ -267,6 +267,48 @@ impl Arm7Tdmi {
         };
         self.load_store(addr, bus, rd_idx, op, width);
         
+        PcUpdate::Advance
+    }
+
+    fn thumb_load_store_halfword_reg_offset<B: Bus>(&mut self, instr: u16, bus: &mut B) -> PcUpdate {
+        let op = thumb_bits::<11, 1>(instr).into();
+        let ro_idx = thumb_bits::<8, 3>(instr);
+        let rb_idx = thumb_bits::<5, 3>(instr);
+        let rd_idx = thumb_bits::<2, 3>(instr);
+
+        let ro = self.registers.read_register(ro_idx);
+        let rb = self.registers.read_register(rb_idx);
+        let addr = rb.wrapping_add(ro);
+
+        self.load_store(addr, bus, rd_idx, op, BusAccessSize::Halfword);
+
+        PcUpdate::Advance
+    }
+
+    fn thumb_load_sign_extended_reg_offset<B: Bus>(&mut self, instr: u16, bus: &mut B) -> PcUpdate {
+        let halfword = thumb_bits::<11, 1>(instr) != 0;
+        let ro_idx = thumb_bits::<8, 3>(instr);
+        let rb_idx = thumb_bits::<5, 3>(instr);
+        let rd_idx = thumb_bits::<2, 3>(instr);
+
+        let ro = self.registers.read_register(ro_idx);
+        let rb = self.registers.read_register(rb_idx);
+        let addr = rb.wrapping_add(ro);
+
+        let value = if halfword {
+            let value = self.load_halfword(addr, bus);
+            if addr & LSB == 0 {
+                value as i16 as u32
+            } else {
+                // An unaligned LDSH sign extends only the addressed byte after the rotation
+                value as i8 as u32
+            }
+        } else {
+            self.load_byte(addr, bus) as i8 as u32
+        };
+
+        self.registers.write_register(rd_idx, value);
+
         PcUpdate::Advance
     }
 

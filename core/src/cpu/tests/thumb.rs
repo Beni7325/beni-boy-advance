@@ -46,6 +46,16 @@ fn test_thumb_load_store_byte_reg_offset() {
 }
 
 #[test]
+fn test_thumb_load_store_halfword_reg_offset() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_ldrh_strh_reg_offset.json");
+}
+
+#[test]
+fn test_thumb_load_sign_extended_reg_offset() {
+    run_thumb_fixture_test("tests/single-step-tests/thumb_ldrsh_ldrsb_reg_offset.json");
+}
+
+#[test]
 fn test_thumb_load_store_imm_offset() {
     run_thumb_fixture_test("tests/single-step-tests/thumb_ldr_str_imm_offset.json");
 }
