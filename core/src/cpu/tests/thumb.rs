@@ -91,6 +91,11 @@ fn test_thumb_push_pop_registers() {
 }
 
 #[test]
+fn test_thumb_load_store_multiple() {
+    run_thumb_fixture_test_aligned_pc("tests/single-step-tests/thumb_ldm_stm.json");
+}
+
+#[test]
 fn test_thumb_software_interrupt() {
     run_thumb_fixture_test("tests/single-step-tests/thumb_swi.json");
 }

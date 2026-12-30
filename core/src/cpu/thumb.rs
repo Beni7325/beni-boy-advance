@@ -35,7 +35,8 @@ impl<B: Bus> ThumbDispatch<B> {
         "10110000.." => Arm7Tdmi::thumb_add_offset_sp,                  // ADD, SUB (SP)
         "1011010..." => Arm7Tdmi::thumb_push_registers,                 // PUSH
         "1011110..." => Arm7Tdmi::thumb_pop_registers,                  // POP
-        "1100......" => Arm7Tdmi::thumb_noop,                           // LDM, STM
+        "11000....." => Arm7Tdmi::thumb_store_multiple,                 // STM
+        "11001....." => Arm7Tdmi::thumb_load_multiple,                  // LDM
         "11011111.." => Arm7Tdmi::thumb_software_interrupt,             // SWI
         "11011110.." => Arm7Tdmi::thumb_undefined_cond_branch,          // Undefined instructions in Bcc range
         "1101......" => Arm7Tdmi::thumb_cond_branch,                    // Bcc
@@ -406,12 +407,10 @@ impl Arm7Tdmi {
         let mut addr = sp.wrapping_sub(4 * n_regs);
         self.registers.write_register(Registers::SP_IDX, addr);
 
-        for reg in 0..8 {
-            if rlist & (LSB << reg) != 0 {
-                let value = self.registers.read_register(reg);
-                bus.write_word(addr, value);
-                addr = addr.wrapping_add(4);
-            }
+        for reg in low_regs_in_list(rlist) {
+            let value = self.registers.read_register(reg);
+            bus.write_word(addr, value);
+            addr = addr.wrapping_add(4);
         }
         if rlist == 0 {
             let pc = self.registers.read_register(Registers::PC_IDX);
@@ -435,14 +434,67 @@ impl Arm7Tdmi {
         let mut addr = sp;
         self.registers.write_register(Registers::SP_IDX, sp.wrapping_add(4 * n_regs));
 
-        for reg in 0..8 {
-            if rlist & (LSB << reg) != 0 {
-                let value = self.load_word_raw(addr, bus);
-                self.registers.write_register(reg, value);
-                addr = addr.wrapping_add(4);
-            }
+        for reg in low_regs_in_list(rlist) {
+            let value = self.load_word_raw(addr, bus);
+            self.registers.write_register(reg, value);
+            addr = addr.wrapping_add(4);
         }
         if load_pc != 0 || rlist == 0 {
+            let new_pc = self.load_word_raw(addr, bus);
+
+            return self.branch_to(new_pc, bus);
+        }
+
+        PcUpdate::Advance
+    }
+
+    fn thumb_store_multiple<B: Bus>(&mut self, instr: u16, bus: &mut B) -> PcUpdate {
+        let rb_idx = thumb_bits::<10, 3>(instr);
+        let rlist = thumb_bits::<7, 8>(instr);
+
+        // Special case: If rlist is empty, rb advances by the space of 16 regs but only pc is stored
+        let n_regs = if rlist == 0 { 16 } else { rlist.count_ones() };
+        let mut addr = self.registers.read_register(rb_idx);
+        let new_base = addr.wrapping_add(4 * n_regs);
+
+        // The writeback occurs after the first store, so the unchanged rb is stored only if it is first in the list
+        let rb_is_first = rlist.trailing_zeros() == rb_idx;
+
+        for reg in low_regs_in_list(rlist) {
+            let value = if reg == rb_idx && !rb_is_first {
+                new_base
+            } else {
+                self.registers.read_register(reg)
+            };
+            bus.write_word(addr, value);
+            addr = addr.wrapping_add(4);
+        }
+        if rlist == 0 {
+            let pc = self.registers.read_register(Registers::PC_IDX);
+            bus.write_word(addr, pc.wrapping_add(2));
+        }
+
+        self.registers.write_register(rb_idx, new_base);
+
+        PcUpdate::Advance
+    }
+
+    fn thumb_load_multiple<B: Bus>(&mut self, instr: u16, bus: &mut B) -> PcUpdate {
+        let rb_idx = thumb_bits::<10, 3>(instr);
+        let rlist = thumb_bits::<7, 8>(instr);
+
+        // Special case: If rlist is empty, rb advances by the space of 16 regs but only pc is loaded
+        let n_regs = if rlist == 0 { 16 } else { rlist.count_ones() };
+        let mut addr = self.registers.read_register(rb_idx);
+        let new_base = addr.wrapping_add(4 * n_regs);
+        self.registers.write_register(rb_idx, new_base);
+
+        for reg in low_regs_in_list(rlist) {
+            let value = self.load_word_raw(addr, bus);
+            self.registers.write_register(reg, value);
+            addr = addr.wrapping_add(4);
+        }
+        if rlist == 0 {
             let new_pc = self.load_word_raw(addr, bus);
 
             return self.branch_to(new_pc, bus);

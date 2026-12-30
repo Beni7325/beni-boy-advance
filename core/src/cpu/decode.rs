@@ -19,6 +19,10 @@ pub const fn thumb_signed_bits<const HIGH: u32, const N: u32>(instr: u16) -> i32
     ((thumb_bits::<HIGH, N>(instr) << (32 - N)) as i32) >> (32 - N)
 }
 
+pub fn low_regs_in_list(rlist: u32) -> impl Iterator<Item = u32> {
+    (0..8).filter(move |reg| rlist & (LSB << reg) != 0)
+}
+
 pub const fn match_opcode_pattern(opcode: u32, pattern: &str) -> bool {
 
     let mut mask = 0;
