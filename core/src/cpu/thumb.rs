@@ -10,11 +10,12 @@ use crate::fill_dispatch;
 
 const SIZE_THUMB_DISPATCH: usize = 1 << 10; // We use 10 bits to decode thumb instructions (15-6)
 
+type ThumbHandler<B> = fn(&mut Arm7Tdmi, u16, &mut B) -> PcUpdate;
+
 pub struct ThumbDispatch<B>(PhantomData<B>);
 
 impl<B: Bus> ThumbDispatch<B> {
-    pub const TABLE: [fn(&mut Arm7Tdmi, u16, &mut B) -> PcUpdate; SIZE_THUMB_DISPATCH] = fill_dispatch!(
-        size: SIZE_THUMB_DISPATCH,
+    pub const TABLE: [ThumbHandler<B>; SIZE_THUMB_DISPATCH] = fill_dispatch!(
         default: Arm7Tdmi::thumb_noop,
         "00011....." => Arm7Tdmi::thumb_add_subtract,                   // ADD, SUB
         "000......." => Arm7Tdmi::thumb_move_shifted_register,          // LSL, LSR, ASR

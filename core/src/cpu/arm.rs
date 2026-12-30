@@ -7,11 +7,12 @@ use crate::fill_dispatch;
 
 const SIZE_ARM_DISPATCH: usize = 1 << 12; // We use 12 bits to decode ARM instructions (27-20 and 7-4)
 
+type ArmHandler<B> = fn(&mut Arm7Tdmi, u32, &mut B) -> PcUpdate;
+
 pub struct ArmDispatch<B>(PhantomData<B>);
 
 impl<B: Bus> ArmDispatch<B> {
-    pub const TABLE: [fn(&mut Arm7Tdmi, u32, &mut B) -> PcUpdate; SIZE_ARM_DISPATCH] = fill_dispatch!(
-        size: SIZE_ARM_DISPATCH,
+    pub const TABLE: [ArmHandler<B>; SIZE_ARM_DISPATCH] = fill_dispatch!(
         default: Arm7Tdmi::arm_noop,
     );
 }
