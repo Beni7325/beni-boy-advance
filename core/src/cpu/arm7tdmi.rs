@@ -1,6 +1,7 @@
 use crate::bus::{Bus, BusAccessKind, BusAccessSize, HALFWORD_ALIGN_MASK, WORD_ALIGN_MASK};
 use crate::cpu::alu::TransferOp;
-use crate::cpu::decode::thumb_bits;
+use crate::cpu::arm::ArmDispatch;
+use crate::cpu::decode::{extract_bits, thumb_bits};
 use crate::cpu::registers::{IsaMode, Registers};
 use crate::cpu::thumb::ThumbDispatch;
 
@@ -52,14 +53,27 @@ impl Arm7Tdmi {
         self.pipeline.advance(fetched_instr)
     }
 
-    pub fn execute_thumb<B: Bus>(&mut self, bus: &mut B) {
-        let Instruction::Thumb(opcode) = self.step_pipeline(bus) else { unreachable!() };
+    pub fn execute_instruction<B: Bus>(&mut self, bus: &mut B) {
+        let next_instr = self.step_pipeline(bus);
 
-        // We only look at bits 15-6 to decode THUMB instructions
-        let important_bits = thumb_bits::<15, 10>(opcode) as usize;
-        match (ThumbDispatch::<B>::TABLE[important_bits & 0x3FF])(self, opcode, bus) {
-            PcUpdate::Advance => self.registers.offset_pc(2),
-            PcUpdate::Branched => {}
+        match next_instr {
+            Instruction::Arm(opcode) => {
+                // We only look at bits 27-20 and 7-4 to decode ARM instructions
+                let important_bits_arm = (extract_bits::<27, 8>(opcode) << 4 | extract_bits::<7, 4>(opcode)) as usize;
+                match (ArmDispatch::<B>::TABLE[important_bits_arm & 0xFFF])(self, opcode, bus) {
+                    PcUpdate::Advance => self.registers.offset_pc(BusAccessSize::Word as i32),
+                    PcUpdate::Branched => {}
+                }
+            },
+            Instruction::Thumb(opcode) => {
+                // We only look at bits 15-6 to decode THUMB instructions
+                let important_bits_thumb = thumb_bits::<15, 10>(opcode) as usize;
+                match (ThumbDispatch::<B>::TABLE[important_bits_thumb & 0x3FF])(self, opcode, bus) {
+                    PcUpdate::Advance => self.registers.offset_pc(BusAccessSize::Halfword as i32),
+                    PcUpdate::Branched => {}
+                }
+            },
+            Instruction::Nop => unreachable!("empty pipeline: call branch_to before executing"),
         }
     }
 

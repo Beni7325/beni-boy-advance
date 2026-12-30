@@ -9,7 +9,7 @@ use crate::cpu::registers::IsaMode;
 use fixture::{CpuState, load_test_fixtures, TestFixture};
 use mock_bus::MockBus;
 
-fn run_thumb_fixture_test_with(fixture_path: &str, adjust: impl Fn(&mut TestFixture)) {
+fn run_fixture_test_with(fixture_path: &str, adjust: impl Fn(&mut TestFixture)) {
 
     for (i, mut fixture) in load_test_fixtures(fixture_path).into_iter().enumerate() {
         adjust(&mut fixture);
@@ -17,7 +17,7 @@ fn run_thumb_fixture_test_with(fixture_path: &str, adjust: impl Fn(&mut TestFixt
         let mut bus = MockBus::new(fixture.opcode, fixture.base_addr, fixture.transactions);
 
         let mut cpu = Arm7Tdmi::from(fixture.initial);
-        cpu.execute_thumb(&mut bus);
+        cpu.execute_instruction(&mut bus);
         cpu.registers.save_banked_regs();
 
         if cpu.registers.cpsr.t == IsaMode::Thumb {
@@ -38,12 +38,12 @@ fn run_thumb_fixture_test_with(fixture_path: &str, adjust: impl Fn(&mut TestFixt
     }
 }
 
-fn run_thumb_fixture_test(fixture_path: &str) {
-    run_thumb_fixture_test_with(fixture_path, |_| {});
+fn run_fixture_test(fixture_path: &str) {
+    run_fixture_test_with(fixture_path, |_| {});
 }
 
-fn run_thumb_fixture_test_no_mul_carry<const HIGH: u32, const N: u32>(fixture_path: &str, mul_opcode: u32) {
-    run_thumb_fixture_test_with(fixture_path, |fixture| {
+fn run_fixture_test_no_mul_carry<const HIGH: u32, const N: u32>(fixture_path: &str, mul_opcode: u32) {
+    run_fixture_test_with(fixture_path, |fixture| {
         if extract_bits::<HIGH, N>(fixture.opcode) == mul_opcode {
             // The carry flag is meaningless after a MUL, so expect the initial value
             let carry_mask = 1 << 29;
@@ -52,8 +52,8 @@ fn run_thumb_fixture_test_no_mul_carry<const HIGH: u32, const N: u32>(fixture_pa
     });
 }
 
-fn run_thumb_fixture_test_aligned_pc(fixture_path: &str) {
-    run_thumb_fixture_test_with(fixture_path, |fixture| {
+fn run_fixture_test_aligned_pc(fixture_path: &str) {
+    run_fixture_test_with(fixture_path, |fixture| {
         // The fixtures can keep bit 0 of PC, but in THUMB state this bit is always zero
         fixture.final_state.r[15] &= !1;
     });

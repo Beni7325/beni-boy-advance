@@ -8,7 +8,7 @@ use crate::cpu::decode::*;
 use crate::cpu::registers::{IsaMode, OperationMode, Registers};
 use crate::fill_dispatch;
 
-const SIZE_THUMB_DISPATCH: usize = 1 << 10; // We use 10 bits to decode thumb instructions 
+const SIZE_THUMB_DISPATCH: usize = 1 << 10; // We use 10 bits to decode thumb instructions (15-6)
 
 pub struct ThumbDispatch<B>(PhantomData<B>);
 
@@ -47,7 +47,6 @@ impl<B: Bus> ThumbDispatch<B> {
 }
 
 impl Arm7Tdmi {
-
     fn thumb_noop<B: Bus>(&mut self, instr: u16, _bus: &mut B) -> PcUpdate {
         println!("[NOOP]: Thumb instruction 0x{:04X} not implemented or illegal", instr);
 
