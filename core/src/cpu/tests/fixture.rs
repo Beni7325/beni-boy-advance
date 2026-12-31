@@ -1,22 +1,19 @@
-use serde::Deserialize;
-use std::fs::File;
-use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use crate::bus::{BusAccessKind, BusAccessSize};
 use crate::cpu::Arm7Tdmi;
 use crate::cpu::arm7tdmi::{Instruction, InstructionPipeline};
 use crate::cpu::registers::{IsaMode, Registers};
 
-#[derive(Debug, Deserialize, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CpuState {
-    #[serde(rename = "R")]     pub r:     [u32; 16],
-    #[serde(rename = "R_fiq")] pub r_fiq: [u32; 7],
-    #[serde(rename = "R_svc")] pub r_svc: [u32; 2],
-    #[serde(rename = "R_abt")] pub r_abt: [u32; 2],
-    #[serde(rename = "R_irq")] pub r_irq: [u32; 2],
-    #[serde(rename = "R_und")] pub r_und: [u32; 2],
-    #[serde(rename = "CPSR")]  pub cpsr:  u32,
-    #[serde(rename = "SPSR")]  pub spsr:  [u32; 5],
+    pub r:     [u32; 16],
+    pub r_fiq: [u32; 7],
+    pub r_svc: [u32; 2],
+    pub r_abt: [u32; 2],
+    pub r_irq: [u32; 2],
+    pub r_und: [u32; 2],
+    pub cpsr:  u32,
+    pub spsr:  [u32; 5],
     pub pipeline: [u32; 2], // [decode, fetch]
 }
 
@@ -117,7 +114,7 @@ impl From<Arm7Tdmi> for CpuState {
     }
 }
 
-#[derive(Debug, Deserialize, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct Transaction {
     pub kind:   BusAccessKind,
     pub size:   BusAccessSize,
@@ -127,20 +124,92 @@ pub struct Transaction {
 //    pub access: u8,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 pub struct TestFixture {
-    pub initial:      CpuState,
-    #[serde(rename = "final")]
-    pub final_state:  CpuState,
-    pub transactions: Vec<Transaction>,
-    pub opcode:       u32,
-    pub base_addr:    u32,
+    pub initial_state: CpuState,
+    pub final_state:   CpuState,
+    pub transactions:  Vec<Transaction>,
+    pub opcode:        u32,
+    pub base_addr:     u32,
+}
+
+// First word of every fixture file. It identifies the SingleStepTests binary format
+const FIXTURE_MAGIC_NUMBER: u32 = 0xD33DBAE0;
+
+impl From<u32> for BusAccessKind {
+    fn from(value: u32) -> Self {
+        match value {
+            0 => BusAccessKind::InstrRead,
+            1 => BusAccessKind::DataRead,
+            2 => BusAccessKind::Write,
+            _ => panic!("Invalid access kind in fixture: {value}")
+        }
+    }
+}
+
+impl From<u32> for BusAccessSize {
+    fn from(value: u32) -> Self {
+        match value {
+            1 => BusAccessSize::Byte,
+            2 => BusAccessSize::Halfword,
+            4 => BusAccessSize::Word,
+            _ => panic!("Invalid access size in fixture: {value}")
+        }
+    }
+}
+
+fn read_words<const N: usize>(words: &mut impl Iterator<Item = u32>) -> [u32; N] {
+    std::array::from_fn(|_| words.next().expect("Fixture file ended too early"))
+}
+
+// Each part of a test (initial state, final state, transactions, opcodes) is a block.
+// A block starts with its size in bytes and an id from 1 to 4, in that order
+fn read_cpu_state(words: &mut impl Iterator<Item = u32>) -> CpuState {
+    let [_block_size, _block_id] = read_words(words);
+
+    // The fields are read in the order in which they are written here
+    let state = CpuState {
+        r:        read_words(words),
+        r_fiq:    read_words(words),
+        r_svc:    read_words(words),
+        r_abt:    read_words(words),
+        r_irq:    read_words(words),
+        r_und:    read_words(words),
+        cpsr:     read_words::<1>(words)[0],
+        spsr:     read_words(words),
+        pipeline: read_words(words),
+    };
+    let [_access] = read_words(words);
+
+    state
+}
+
+fn read_fixture(words: &mut impl Iterator<Item = u32>) -> TestFixture {
+    let [_test_size] = read_words(words);
+    let initial_state = read_cpu_state(words);
+    let final_state = read_cpu_state(words);
+
+    let [_block_size, _block_id, num_transactions] = read_words(words);
+    let transactions = (0..num_transactions).map(|_| {
+        let [kind, size, addr, data, _cycle, _access] = read_words(words);
+        Transaction { kind: kind.into(), size: size.into(), addr, data }
+    }).collect();
+
+    let [_block_size, _block_id, opcode, base_addr] = read_words(words);
+
+    TestFixture { initial_state, final_state, transactions, opcode, base_addr }
 }
 
 pub fn load_test_fixtures<P: AsRef<Path>>(relative_path: P) -> Vec<TestFixture> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(relative_path);
-    let file = File::open(&path)
+    let bytes = std::fs::read(&path)
         .unwrap_or_else(|_| panic!("Fixture file not found at {path:?}"));
-    serde_json::from_reader(BufReader::new(file))
-        .unwrap_or_else(|_| panic!("Failed to parse JSON fixture at {path:?}"))
+
+    // The file is a sequence of little endian words
+    let mut words = bytes.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word));
+
+    let [magic_number, num_tests] = read_words(&mut words);
+    assert_eq!(magic_number, FIXTURE_MAGIC_NUMBER, "Bad fixture file at {path:?}");
+
+    (0..num_tests).map(|_| read_fixture(&mut words)).collect()
 }

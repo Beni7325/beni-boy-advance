@@ -1,7 +1,6 @@
 pub const WORD_ALIGN_MASK: u32 = !0b11;
 pub const HALFWORD_ALIGN_MASK: u32 = !0b01;
 
-#[cfg_attr(test, derive(serde_repr::Deserialize_repr))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum BusAccessKind {
@@ -10,7 +9,6 @@ pub enum BusAccessKind {
     Write = 2
 }
 
-#[cfg_attr(test, derive(serde_repr::Deserialize_repr))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum BusAccessSize {

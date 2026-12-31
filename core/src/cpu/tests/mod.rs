@@ -17,7 +17,7 @@ fn run_fixture_test_with(fixture_path: &str, adjust: impl Fn(&mut TestFixture)) 
 
         let mut bus = MockBus::new(fixture.opcode, fixture.base_addr, fixture.transactions);
 
-        let mut cpu = Arm7Tdmi::from(fixture.initial);
+        let mut cpu = Arm7Tdmi::from(fixture.initial_state);
         cpu.execute_instruction(&mut bus);
         cpu.registers.save_banked_regs();
 
@@ -46,7 +46,7 @@ fn run_fixture_test(fixture_path: &str) {
 fn ignore_mul_carry(fixture: &mut TestFixture) {
     // The carry flag is meaningless after a MUL, so expect the initial value
     let carry_mask = 1 << 29;
-    fixture.final_state.cpsr = (fixture.final_state.cpsr & !carry_mask) | (fixture.initial.cpsr & carry_mask);
+    fixture.final_state.cpsr = (fixture.final_state.cpsr & !carry_mask) | (fixture.initial_state.cpsr & carry_mask);
 }
 
 fn align_pc(fixture: &mut TestFixture) {
