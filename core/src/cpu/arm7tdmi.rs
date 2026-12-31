@@ -65,18 +65,18 @@ impl Arm7Tdmi {
                     // We only look at bits 27-20 and 7-4 to decode ARM instructions
                     let important_bits_arm = (extract_bits::<27, 8>(opcode) << 4 | extract_bits::<7, 4>(opcode)) as usize;
                     match (ArmDispatch::<B>::TABLE[important_bits_arm & 0xFFF])(self, opcode, bus) {
-                        PcUpdate::Advance => self.registers.offset_pc(BusAccessSize::Word as i32),
+                        PcUpdate::Advance => self.registers.offset_pc(IsaMode::Arm.instr_size()),
                         PcUpdate::Branched => {}
                     }
                 } else {
-                    self.registers.offset_pc(BusAccessSize::Word as i32);
+                    self.registers.offset_pc(IsaMode::Arm.instr_size());
                 }
             },
             Instruction::Thumb(opcode) => {
                 // We only look at bits 15-6 to decode THUMB instructions
                 let important_bits_thumb = thumb_bits::<15, 10>(opcode) as usize;
                 match (ThumbDispatch::<B>::TABLE[important_bits_thumb & 0x3FF])(self, opcode, bus) {
-                    PcUpdate::Advance => self.registers.offset_pc(BusAccessSize::Halfword as i32),
+                    PcUpdate::Advance => self.registers.offset_pc(IsaMode::Thumb.instr_size()),
                     PcUpdate::Branched => {}
                 }
             },
@@ -85,15 +85,12 @@ impl Arm7Tdmi {
     }
 
     fn reload_pipeline<B: Bus>(&mut self, bus: &B) {
-        let instr_width = match self.registers.cpsr.t {
-            IsaMode::Arm   => BusAccessSize::Word as i32,
-            IsaMode::Thumb => BusAccessSize::Halfword as i32
-        };
+        let instr_size = self.registers.cpsr.t.instr_size();
 
         self.step_pipeline(bus);
-        self.registers.offset_pc(instr_width);
+        self.registers.offset_pc(instr_size);
         self.step_pipeline(bus);
-        self.registers.offset_pc(instr_width);
+        self.registers.offset_pc(instr_size);
     }
 
     pub fn branch_to<B: Bus>(&mut self, address: u32, bus: &B) -> PcUpdate {

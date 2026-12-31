@@ -50,6 +50,7 @@ pub const fn match_opcode_pattern(opcode: u32, pattern: &str) -> bool {
                 mask = mask << 1;
                 target = target << 1;
             },
+            b' ' | b'\'' => {}, // Visual separators
             _ => panic!()
         }
 

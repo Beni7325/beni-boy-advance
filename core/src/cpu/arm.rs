@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use crate::cpu::Arm7Tdmi;
+use crate::cpu::{Arm7Tdmi, alu};
 use crate::cpu::arm7tdmi::PcUpdate;
 use crate::bus::Bus;
 use crate::cpu::decode::{LSB, extract_bits, extract_signed_bits, match_opcode_pattern};
@@ -16,14 +16,47 @@ pub struct ArmDispatch<B>(PhantomData<B>);
 impl<B: Bus> ArmDispatch<B> {
     pub const TABLE: [ArmHandler<B>; SIZE_ARM_DISPATCH] = fill_dispatch!(
         default: Arm7Tdmi::arm_noop,
-        "000100100001" => Arm7Tdmi::arm_branch_exchange, // BX
-        "101........." => Arm7Tdmi::arm_branch_link,     // B, BL
+        // Pattern layout: 27-25 (instruction group) ' 24-20 space 7-4
+        "000'000.. 1001" => Arm7Tdmi::arm_multiply,        // MUL, MLA
+        "000'10010 0001" => Arm7Tdmi::arm_branch_exchange, // BX
+        "101'..... ...." => Arm7Tdmi::arm_branch_link,     // B, BL
     );
 }
 
 impl Arm7Tdmi {
     fn arm_noop<B: Bus>(&mut self, instr: u32, _bus: &mut B) -> PcUpdate {
         println!("[NOOP]: ARM instruction 0x{:08X} not implemented or illegal", instr);
+
+        PcUpdate::Advance
+    }
+
+    fn arm_multiply<B: Bus>(&mut self, instr: u32, bus: &mut B) -> PcUpdate {
+        let accumulate = extract_bits::<21, 1>(instr) != 0;
+        let set_cond_codes = extract_bits::<20, 1>(instr) != 0;
+        let rd_idx = extract_bits::<19, 4>(instr);
+        let rn_idx = extract_bits::<15, 4>(instr);
+        let rs_idx = extract_bits::<11, 4>(instr);
+        let rm_idx = extract_bits::<3, 4>(instr);
+
+        let rm = self.registers.read_register_pc_advanced(rm_idx);
+        let rs = self.registers.read_register_pc_advanced(rs_idx);
+
+        let mut result = alu::mul(rm, rs);
+        if accumulate {
+            let rn = self.registers.read_register_pc_advanced(rn_idx);
+            (result, _, _) = alu::add(result, rn);
+        }
+
+        if set_cond_codes {
+            self.registers.set_negative_flag((result as i32).is_negative());
+            self.registers.set_zero_flag(result == 0);
+        }
+
+        if rd_idx == Registers::PC_IDX {
+            return self.branch_to(result, bus)
+        }
+
+        self.registers.write_register(rd_idx, result);
 
         PcUpdate::Advance
     }

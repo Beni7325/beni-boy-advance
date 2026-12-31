@@ -33,6 +33,16 @@ pub enum IsaMode {
     Thumb
 }
 
+impl IsaMode {
+    /// Instruction size in bytes
+    pub const fn instr_size(self) -> i32 {
+        match self {
+            IsaMode::Arm   => 4,
+            IsaMode::Thumb => 2,
+        }
+    }
+}
+
 impl From<bool> for IsaMode {
     fn from(value: bool) -> Self {
         match value {
@@ -143,8 +153,20 @@ impl Registers {
     pub const LR_IDX: u32 = 14;
     pub const PC_IDX: u32 = 15;
 
+    /// Returns the register value. During a handler, PC is the instruction address
+    /// plus the prefetch offset: 8 (ARM) or 4 (THUMB)
     pub fn read_register(&self, reg: u32) -> u32 {
         self.gp_regs[(reg & 0xF) as usize]
+    }
+
+    /// Same as `read_register`, but PC is one instruction size ahead:
+    /// the instruction address plus 12 (ARM) or 6 (THUMB)
+    pub fn read_register_pc_advanced(&self, reg: u32) -> u32 {
+        if reg == Self::PC_IDX {
+            self.gp_regs[Self::PC_IDX as usize].wrapping_add_signed(self.cpsr.t.instr_size())
+        } else {
+            self.gp_regs[(reg & 0xF) as usize]
+        }
     }
 
     pub fn write_register(&mut self, reg: u32, val: u32) {

@@ -43,19 +43,32 @@ fn run_fixture_test(fixture_path: &str) {
     run_fixture_test_with(fixture_path, |_| {});
 }
 
+fn ignore_mul_carry(fixture: &mut TestFixture) {
+    // The carry flag is meaningless after a MUL, so expect the initial value
+    let carry_mask = 1 << 29;
+    fixture.final_state.cpsr = (fixture.final_state.cpsr & !carry_mask) | (fixture.initial.cpsr & carry_mask);
+}
+
+fn align_pc(fixture: &mut TestFixture) {
+    // The fixtures can keep bit 0 of PC, but according to the spec this bit is always zero
+    fixture.final_state.r[15] &= !1;
+}
+
 fn run_fixture_test_no_mul_carry<const HIGH: u32, const N: u32>(fixture_path: &str, mul_opcode: u32) {
     run_fixture_test_with(fixture_path, |fixture| {
         if extract_bits::<HIGH, N>(fixture.opcode) == mul_opcode {
-            // The carry flag is meaningless after a MUL, so expect the initial value
-            let carry_mask = 1 << 29;
-            fixture.final_state.cpsr = (fixture.final_state.cpsr & !carry_mask) | (fixture.initial.cpsr & carry_mask);
+            ignore_mul_carry(fixture);
         }
     });
 }
 
 fn run_fixture_test_aligned_pc(fixture_path: &str) {
+    run_fixture_test_with(fixture_path, align_pc);
+}
+
+fn run_fixture_test_multiply(fixture_path: &str) {
     run_fixture_test_with(fixture_path, |fixture| {
-        // The fixtures can keep bit 0 of PC, but in THUMB state this bit is always zero
-        fixture.final_state.r[15] &= !1;
+        ignore_mul_carry(fixture);
+        align_pc(fixture);
     });
 }

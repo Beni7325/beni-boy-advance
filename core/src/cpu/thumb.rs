@@ -414,8 +414,8 @@ impl Arm7Tdmi {
             addr = addr.wrapping_add(4);
         }
         if rlist == 0 {
-            let pc = self.registers.read_register(Registers::PC_IDX);
-            bus.write_word(addr, pc.wrapping_add(2));
+            let pc = self.registers.read_register_pc_advanced(Registers::PC_IDX);
+            bus.write_word(addr, pc);
         } else if store_lr != 0 {
             let lr = self.registers.read_register(Registers::LR_IDX);
             bus.write_word(addr, lr);
@@ -471,8 +471,8 @@ impl Arm7Tdmi {
             addr = addr.wrapping_add(4);
         }
         if rlist == 0 {
-            let pc = self.registers.read_register(Registers::PC_IDX);
-            bus.write_word(addr, pc.wrapping_add(2));
+            let pc = self.registers.read_register_pc_advanced(Registers::PC_IDX);
+            bus.write_word(addr, pc);
         }
 
         self.registers.write_register(rb_idx, new_base);
