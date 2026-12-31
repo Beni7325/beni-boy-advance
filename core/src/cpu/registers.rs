@@ -237,6 +237,18 @@ impl Registers {
         self.gp_regs[13..15].copy_from_slice(new_sp_lr );
     }
 
+    pub fn get_spsr(&self) -> Cpsr {
+        match self.cpsr.mode {
+            // Usr and Sys dont have an SPSR, but the fixtures say reading it returns the CPSR
+            OperationMode::Usr | OperationMode::Sys => self.cpsr,
+            OperationMode::Fiq                      => self.spsr_fiq,
+            OperationMode::Irq                      => self.spsr_irq,
+            OperationMode::Svc                      => self.spsr_svc,
+            OperationMode::Abt                      => self.spsr_abt,
+            OperationMode::Und                      => self.spsr_und
+        }
+    }
+
     pub fn get_negative_flag(&self) -> bool {
         self.cpsr.n
     }

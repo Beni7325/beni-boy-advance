@@ -1,4 +1,4 @@
-use super::{run_fixture_test, run_fixture_test_aligned_pc, run_fixture_test_no_mul_carry};
+use super::{run_fixture_test, run_fixture_test_no_mul_carry};
 
 #[test]
 fn test_add_subtract() {
@@ -87,12 +87,12 @@ fn test_add_offset_sp() {
 
 #[test]
 fn test_push_pop_registers() {
-    run_fixture_test_aligned_pc("tests/single-step-tests/v1/thumb_push_pop.json.bin");
+    run_fixture_test("tests/single-step-tests/v1/thumb_push_pop.json.bin");
 }
 
 #[test]
 fn test_load_store_multiple() {
-    run_fixture_test_aligned_pc("tests/single-step-tests/v1/thumb_ldm_stm.json.bin");
+    run_fixture_test("tests/single-step-tests/v1/thumb_ldm_stm.json.bin");
 }
 
 #[test]

@@ -17,9 +17,11 @@ impl<B: Bus> ArmDispatch<B> {
     pub const TABLE: [ArmHandler<B>; SIZE_ARM_DISPATCH] = fill_dispatch!(
         default: Arm7Tdmi::arm_noop,
         // Pattern layout: 27-25 (instruction group) ' 24-20 space 7-4
-        "000'000.. 1001" => Arm7Tdmi::arm_multiply,        // MUL, MLA
-        "000'10010 0001" => Arm7Tdmi::arm_branch_exchange, // BX
-        "101'..... ...." => Arm7Tdmi::arm_branch_link,     // B, BL
+        "000'000.. 1001" => Arm7Tdmi::arm_multiply,         // MUL, MLA
+        "000'10.00 1001" => Arm7Tdmi::arm_single_data_swap, // SWP, SWPB
+        "000'10.00 0000" => Arm7Tdmi::arm_mrs,              // MRS
+        "000'10010 0001" => Arm7Tdmi::arm_branch_exchange,  // BX
+        "101'..... ...." => Arm7Tdmi::arm_branch_link,      // B, BL
     );
 }
 
@@ -57,6 +59,51 @@ impl Arm7Tdmi {
         }
 
         self.registers.write_register(rd_idx, result);
+
+        PcUpdate::Advance
+    }
+
+    fn arm_single_data_swap<B: Bus>(&mut self, instr: u32, bus: &mut B) -> PcUpdate {
+        let byte_swap = extract_bits::<22, 1>(instr) != 0;
+        let rn_idx = extract_bits::<19, 4>(instr);
+        let rd_idx = extract_bits::<15, 4>(instr);
+        let rm_idx = extract_bits::<3, 4>(instr);
+
+        let base_addr = self.registers.read_register_pc_advanced(rn_idx);
+        let rm = self.registers.read_register_pc_advanced(rm_idx);
+
+        let read_mem = if byte_swap {
+            let read_byte = self.load_byte(base_addr, bus);
+            bus.write_byte(base_addr, rm as u8);
+            read_byte
+        } else {
+            let read_word = self.load_word(base_addr, bus);
+            bus.write_word(base_addr, rm);
+            read_word
+        };
+
+        if rd_idx == Registers::PC_IDX {
+            return self.branch_to(read_mem, bus);
+        }
+
+        self.registers.write_register(rd_idx, read_mem);
+
+        PcUpdate::Advance
+    }
+
+    fn arm_mrs<B: Bus>(&mut self, instr: u32, _bus: &mut B) -> PcUpdate {
+        let use_spsr = extract_bits::<22, 1>(instr) != 0;
+        let rd_idx = extract_bits::<15, 4>(instr);
+
+        let program_status_reg = if use_spsr {
+            self.registers.get_spsr()
+        } else {
+            self.registers.cpsr
+        };
+
+        // The fixtures say it doesnt branch if PC is written to, so for now ill leave it like that so tests pass
+
+        self.registers.write_register(rd_idx, program_status_reg.into());
 
         PcUpdate::Advance
     }

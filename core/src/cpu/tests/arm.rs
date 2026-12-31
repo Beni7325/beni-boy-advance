@@ -14,3 +14,13 @@ fn test_branch_link() {
 fn test_multiply() {
     run_fixture_test_multiply("tests/single-step-tests/v1/arm_mul_mla.json.bin");
 }
+
+#[test]
+fn test_mrs() {
+    run_fixture_test("tests/single-step-tests/v1/arm_mrs.json.bin");
+}
+
+#[test]
+fn test_single_data_swap() {
+    run_fixture_test("tests/single-step-tests/v1/arm_swp.json.bin");
+}

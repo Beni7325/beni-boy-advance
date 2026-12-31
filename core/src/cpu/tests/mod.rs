@@ -13,6 +13,7 @@ use mock_bus::MockBus;
 fn run_fixture_test_with(fixture_path: &str, adjust: impl Fn(&mut TestFixture)) {
 
     for (i, mut fixture) in load_test_fixtures(fixture_path).into_iter().enumerate() {
+        align_pc(&mut fixture);
         adjust(&mut fixture);
 
         let mut bus = MockBus::new(fixture.opcode, fixture.base_addr, fixture.transactions);
@@ -62,13 +63,6 @@ fn run_fixture_test_no_mul_carry<const HIGH: u32, const N: u32>(fixture_path: &s
     });
 }
 
-fn run_fixture_test_aligned_pc(fixture_path: &str) {
-    run_fixture_test_with(fixture_path, align_pc);
-}
-
 fn run_fixture_test_multiply(fixture_path: &str) {
-    run_fixture_test_with(fixture_path, |fixture| {
-        ignore_mul_carry(fixture);
-        align_pc(fixture);
-    });
+    run_fixture_test_with(fixture_path, ignore_mul_carry);
 }
