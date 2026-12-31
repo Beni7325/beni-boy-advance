@@ -1,3 +1,4 @@
+mod arm;
 mod fixture;
 mod mock_bus;
 mod thumb;

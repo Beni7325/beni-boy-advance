@@ -3,7 +3,8 @@ use std::marker::PhantomData;
 use crate::bus::{Bus, BusAccessSize, WORD_ALIGN_MASK};
 use crate::cpu::Arm7Tdmi;
 use crate::cpu::arm7tdmi::PcUpdate;
-use crate::cpu::alu::{self, AluOp, Cond, HiRegOp, ImmOp, ShiftOp};
+use crate::cpu::alu::{self, AluOp, HiRegOp, ImmOp, ShiftOp};
+use crate::cpu::cond::Cond;
 use crate::cpu::decode::*;
 use crate::cpu::registers::{IsaMode, OperationMode, Registers};
 use crate::fill_dispatch;
@@ -527,24 +528,7 @@ impl Arm7Tdmi {
         let cond: Cond = thumb_bits::<11,4>(instr).into();
         let offset = thumb_signed_bits::<7, 8>(instr) << 1;
 
-        let branch = match cond {
-            Cond::Eq =>  self.registers.get_zero_flag(),
-            Cond::Ne => !self.registers.get_zero_flag(),
-            Cond::Cs =>  self.registers.get_carry_flag(),
-            Cond::Cc => !self.registers.get_carry_flag(),
-            Cond::Mi =>  self.registers.get_negative_flag(),
-            Cond::Pl => !self.registers.get_negative_flag(),
-            Cond::Vs =>  self.registers.get_overflow_flag(),
-            Cond::Vc => !self.registers.get_overflow_flag(),
-            Cond::Hi =>  self.registers.get_carry_flag() && !self.registers.get_zero_flag(),
-            Cond::Ls => !self.registers.get_carry_flag() ||  self.registers.get_zero_flag(),
-            Cond::Ge =>  self.registers.get_negative_flag() == self.registers.get_overflow_flag(),
-            Cond::Lt =>  self.registers.get_negative_flag() != self.registers.get_overflow_flag(),
-            Cond::Gt => !self.registers.get_zero_flag() && (self.registers.get_negative_flag() == self.registers.get_overflow_flag()),
-            Cond::Le =>  self.registers.get_zero_flag() || (self.registers.get_negative_flag() != self.registers.get_overflow_flag()),
-        };
-
-        if branch {
+        if cond.passes(&self.registers.cpsr) {
             return self.branch_relative(offset, bus);
         }
 

@@ -9,6 +9,11 @@ pub const fn extract_bits<const HIGH: u32, const N: u32>(data: u32) -> u32 {
     (data >> (HIGH + 1 - N)) & (u32::MAX >> (32 - N))
 }
 
+pub const fn extract_signed_bits<const HIGH: u32, const N: u32>(instr: u32) -> i32 {
+    // Shift the fields sign bit up to bit 31, then shift back arithmetically to sign extend
+    ((extract_bits::<HIGH, N>(instr) << (32 - N)) as i32) >> (32 - N)
+}
+
 pub const fn thumb_bits<const HIGH: u32, const N: u32>(instr: u16) -> u32 {
     const { assert!(HIGH < 16, "HIGH out of range for THUMB") }
     extract_bits::<HIGH, N>(instr as u32)

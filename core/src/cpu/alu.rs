@@ -91,36 +91,6 @@ impl From<u32> for HiRegOp {
 }
 
 #[derive(Clone, Copy)]
-pub enum Cond {
-    Eq,
-    Ne,
-    Cs,
-    Cc,
-    Mi,
-    Pl,
-    Vs,
-    Vc,
-    Hi,
-    Ls,
-    Ge,
-    Lt,
-    Gt,
-    Le
-}
-
-impl From<u32> for Cond {
-    fn from(cond: u32) -> Self {
-        match cond {
-             0 => Cond::Eq,  1 => Cond::Ne,  2 => Cond::Cs,  3 => Cond::Cc,
-             4 => Cond::Mi,  5 => Cond::Pl,  6 => Cond::Vs,  7 => Cond::Vc,
-             8 => Cond::Hi,  9 => Cond::Ls, 10 => Cond::Ge, 11 => Cond::Lt,
-            12 => Cond::Gt, 13 => Cond::Le,
-            _ => unreachable!(),
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
 pub enum TransferOp {
     Store,
     Load
