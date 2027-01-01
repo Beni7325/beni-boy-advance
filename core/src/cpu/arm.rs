@@ -18,6 +18,7 @@ impl<B: Bus> ArmDispatch<B> {
         default: Arm7Tdmi::arm_noop,
         // Pattern layout: 27-25 (instruction group) ' 24-20 space 7-4
         "000'000.. 1001" => Arm7Tdmi::arm_multiply,         // MUL, MLA
+        "000'01... 1001" => Arm7Tdmi::arm_multiply_long,    // MULL, MLAL
         "000'10.00 1001" => Arm7Tdmi::arm_single_data_swap, // SWP, SWPB
         "000'10.00 0000" => Arm7Tdmi::arm_mrs,              // MRS
         "000'10010 0001" => Arm7Tdmi::arm_branch_exchange,  // BX
@@ -59,6 +60,51 @@ impl Arm7Tdmi {
         }
 
         self.registers.write_register(rd_idx, result);
+
+        PcUpdate::Advance
+    }
+
+    fn arm_multiply_long<B: Bus>(&mut self, instr: u32, bus: &mut B) -> PcUpdate {
+        let signed = extract_bits::<22, 1>(instr) != 0;
+        let accumulate = extract_bits::<21, 1>(instr) != 0;
+        let set_cond_codes = extract_bits::<20, 1>(instr) != 0;
+        let rd_hi_idx = extract_bits::<19, 4>(instr);
+        let rd_lo_idx = extract_bits::<15, 4>(instr);
+        let rs_idx = extract_bits::<11, 4>(instr);
+        let rm_idx = extract_bits::<3, 4>(instr);
+
+        let rs = self.registers.read_register_pc_advanced(rs_idx);
+        let rm = self.registers.read_register_pc_advanced(rm_idx);
+
+        let (rs, rm) = if signed {
+            (rs as i32 as u64, rm as i32 as u64)
+        } else {
+            (rs as u64, rm as u64)
+        };
+
+        let result = if accumulate {
+            let acc_hi = self.registers.read_register_pc_advanced(rd_hi_idx) as u64;
+            let acc_lo = self.registers.read_register_pc_advanced(rd_lo_idx) as u64;
+            alu::mlal(rm, rs, (acc_hi << 32) | acc_lo)
+        } else {
+            alu::mull(rm, rs)
+        };
+
+        if set_cond_codes {
+            self.registers.set_negative_flag((result as i64).is_negative());
+            self.registers.set_zero_flag(result == 0);
+        }
+
+        let result_lo = result as u32;
+        let result_hi = (result >> 32) as u32;
+
+        // rd_hi is written after rd_lo: if both are the same register, the rd_hi value is kept
+        self.registers.write_register(rd_lo_idx, result_lo);
+        self.registers.write_register(rd_hi_idx, result_hi);
+
+        if rd_hi_idx == Registers::PC_IDX || rd_lo_idx == Registers::PC_IDX {
+            return self.branch_to(self.registers.read_register(Registers::PC_IDX), bus);
+        }
 
         PcUpdate::Advance
     }

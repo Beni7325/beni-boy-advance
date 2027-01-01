@@ -16,6 +16,11 @@ fn test_multiply() {
 }
 
 #[test]
+fn test_multiply_long() {
+    run_fixture_test_multiply("tests/single-step-tests/v1/arm_mull_mlal.json.bin");
+}
+
+#[test]
 fn test_mrs() {
     run_fixture_test("tests/single-step-tests/v1/arm_mrs.json.bin");
 }

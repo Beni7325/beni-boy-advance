@@ -174,5 +174,14 @@ pub fn sbc(operand1: u32, operand2: u32, carry: bool) -> (u32, bool, bool) {
 
 pub fn mul(operand1: u32, operand2: u32) -> u32 {
     // According to the spec the value of the carry flag after a MUL is undefined so for now we dont calculate it
-    operand1.overflowing_mul(operand2).0
+    operand1.wrapping_mul(operand2)
+}
+
+pub fn mull(operand1: u64, operand2: u64) -> u64 {
+    // According to the spec the value of the carry flag after a MULL is undefined so for now we dont calculate it
+    operand1.wrapping_mul(operand2)
+}
+
+pub fn mlal(operand1: u64, operand2: u64, accumulate: u64) -> u64 {
+    mull(operand1, operand2).wrapping_add(accumulate)
 }
