@@ -29,3 +29,8 @@ fn test_mrs() {
 fn test_single_data_swap() {
     run_fixture_test("tests/single-step-tests/v1/arm_swp.json.bin");
 }
+
+#[test]
+fn test_software_interrupt() {
+    run_fixture_test("tests/single-step-tests/v1/arm_swi.json.bin");
+}

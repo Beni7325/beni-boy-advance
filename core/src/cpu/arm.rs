@@ -4,7 +4,7 @@ use crate::cpu::{Arm7Tdmi, alu};
 use crate::cpu::arm7tdmi::PcUpdate;
 use crate::bus::Bus;
 use crate::cpu::decode::{LSB, extract_bits, extract_signed_bits, match_opcode_pattern};
-use crate::cpu::registers::{IsaMode, Registers};
+use crate::cpu::registers::{IsaMode, OperationMode, Registers};
 use crate::fill_dispatch;
 
 const SIZE_ARM_DISPATCH: usize = 1 << 12; // We use 12 bits to decode ARM instructions (27-20 and 7-4)
@@ -17,12 +17,13 @@ impl<B: Bus> ArmDispatch<B> {
     pub const TABLE: [ArmHandler<B>; SIZE_ARM_DISPATCH] = fill_dispatch!(
         default: Arm7Tdmi::arm_noop,
         // Pattern layout: 27-25 (instruction group) ' 24-20 space 7-4
-        "000'000.. 1001" => Arm7Tdmi::arm_multiply,         // MUL, MLA
-        "000'01... 1001" => Arm7Tdmi::arm_multiply_long,    // MULL, MLAL
-        "000'10.00 1001" => Arm7Tdmi::arm_single_data_swap, // SWP, SWPB
-        "000'10.00 0000" => Arm7Tdmi::arm_mrs,              // MRS
-        "000'10010 0001" => Arm7Tdmi::arm_branch_exchange,  // BX
-        "101'..... ...." => Arm7Tdmi::arm_branch_link,      // B, BL
+        "000'000.. 1001" => Arm7Tdmi::arm_multiply,           // MUL, MLA
+        "000'01... 1001" => Arm7Tdmi::arm_multiply_long,      // MULL, MLAL
+        "000'10.00 1001" => Arm7Tdmi::arm_single_data_swap,   // SWP, SWPB
+        "000'10.00 0000" => Arm7Tdmi::arm_mrs,                // MRS
+        "000'10010 0001" => Arm7Tdmi::arm_branch_exchange,    // BX
+        "101'..... ...." => Arm7Tdmi::arm_branch_link,        // B, BL
+        "111'1.... ...." => Arm7Tdmi::arm_software_interrupt, // SWI
     );
 }
 
@@ -175,5 +176,18 @@ impl Arm7Tdmi {
         }
 
         self.branch_relative(offset, bus)
+    }
+
+    fn arm_software_interrupt<B: Bus>(&mut self, _instr: u32, bus: &mut B) -> PcUpdate {
+        let pc = self.registers.read_register(Registers::PC_IDX);
+        let cpsr = self.registers.cpsr;
+
+        self.registers.change_mode(OperationMode::Svc);
+        self.registers.spsr_svc = cpsr;
+        self.registers.cpsr.i = true;
+
+        self.registers.write_register(Registers::LR_IDX, pc.wrapping_sub(4));
+
+        self.branch_to(0x8, bus)
     }
 }
