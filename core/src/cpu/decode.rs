@@ -28,7 +28,7 @@ pub fn low_regs_in_list(rlist: u32) -> impl Iterator<Item = u32> {
     (0..8).filter(move |reg| rlist & (LSB << reg) != 0)
 }
 
-pub const fn match_opcode_pattern(opcode: u32, pattern: &str) -> bool {
+pub const fn parse_opcode_pattern(pattern: &str) -> (u32, u32) {
 
     let mut mask = 0;
     let mut target = 0;
@@ -57,7 +57,7 @@ pub const fn match_opcode_pattern(opcode: u32, pattern: &str) -> bool {
         i += 1;
     }
 
-    opcode & mask == target
+    (mask, target)
 }
 
 #[macro_export]
@@ -67,7 +67,8 @@ macro_rules! fill_dispatch {
         let mut i = 0u32;
         while i < table.len() as u32 {
             $(
-                if match_opcode_pattern(i, $pattern) {
+                let (mask, target) = const { parse_opcode_pattern($pattern) };
+                if i & mask == target {
                     table[i as usize] = $func;
                     i += 1;
                     continue;

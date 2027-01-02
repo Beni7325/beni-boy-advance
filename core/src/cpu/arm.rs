@@ -3,7 +3,7 @@ use std::marker::PhantomData;
 use crate::cpu::{Arm7Tdmi, alu};
 use crate::cpu::arm7tdmi::PcUpdate;
 use crate::bus::Bus;
-use crate::cpu::decode::{LSB, extract_bits, extract_signed_bits, match_opcode_pattern};
+use crate::cpu::decode::{LSB, extract_bits, extract_signed_bits, parse_opcode_pattern};
 use crate::cpu::registers::{IsaMode, OperationMode, Registers};
 use crate::fill_dispatch;
 
